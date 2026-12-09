@@ -18,7 +18,7 @@ The interactive vinyl update is included. This package adds diagnostics; the rep
 | Goal | How |
 |---|---|
 | Use the app | Unzip `Saga-2.1.0-windows.zip` and run `Saga\Saga.exe`. No Python needed. |
-| Run from source | `pip install -r requirements.txt`, then `python saga_app.py` (native window) or `python start.py` (browser). |
+| Run from source | Python 3.11+ (pythonnet needs it). `pip install -r requirements.txt`, then `python saga_app.py` (native window) or `python start.py` (browser). |
 | Build the exe | `powershell -ExecutionPolicy Bypass -File build.ps1` → `release\Saga\Saga.exe` and a zip. Build from a short path (e.g. `C:\saga`); very long folder names break PyInstaller on Windows. |
 | Run the tests | `python -m unittest discover -s tests` |
 
@@ -48,7 +48,7 @@ Sidebar → Tools → **Import from YouTube**.
 4. Press **Download**. Files are converted, tagged (ID3 / MP4 / Vorbis, with cover) and saved as `Artist/Album/NN - Title.ext`.
 5. When the queue finishes Saga asks Jellyfin to rescan (`/Library/Refresh`) and reloads your library. This needs a Jellyfin administrator account; otherwise Jellyfin finds the files on its next scheduled scan. If Jellyfin runs on another computer, pick a shared/mapped folder it can read.
 
-If YouTube changes and downloads start failing, use **Update yt-dlp** in the same panel and restart Saga.
+If YouTube changes and downloads start failing, use **Update yt-dlp** in the same panel and restart Saga. The update is checked against yt-dlp's published SHA-256 checksum before it is kept; if an updated copy ever fails to load, Saga sets it aside as `yt-dlp.broken` and falls back to the bundled version.
 Only download content you have the right to download.
 
 ## Layout
@@ -59,11 +59,13 @@ start.py        same server, opened in your browser
 saga/           server, yt-dlp pipeline, tagging, config, Windows frame theming
 web/            the Saga interface (HTML/CSS/JS); pages.css is the shared page style
 tests/          backend regression tests
-saga.spec, build.ps1, requirements.txt   packaging
+saga.spec, build.ps1, requirements*.txt   packaging (versions are pinned; pyinstaller is in requirements-dev.txt)
 ```
 
 User data lives in `%APPDATA%\Saga` (settings, log `saga.log`, browser profile, optional updated yt-dlp).
 
 ## Security notes
+
+Only one Saga runs at a time: launching it again brings the running window to the front, so settings stored in the page are never split across two origins.
 
 The local server listens on 127.0.0.1 only. API calls need a per-launch token embedded in the page, other `Host` headers are rejected, and only YouTube links are accepted. Your Jellyfin password is never stored; the session token stays in the window's session storage.

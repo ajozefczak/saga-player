@@ -132,3 +132,4 @@ dialog input:focus,.import-content input:focus,.import-content select:focus{bord
 @media(max-width:800px){.suggestion{grid-template-columns:40px minmax(0,1fr) auto}.suggestion-why,.suggestion .release-time,.suggestion-hide{display:none}}
 #miniPlayerOpen[hidden]{display:none}
 .lr-head h1::before{content:'';display:block;width:34px;height:3px;border-radius:3px;margin-bottom:14px;background:var(--green);opacity:.75}
+.more-tracks{display:block;margin:14px auto 4px}

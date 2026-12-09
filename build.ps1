@@ -8,7 +8,7 @@ try {
     Start-Transcript -Path (Join-Path $PSScriptRoot 'build.log') -Force | Out-Null
     $transcriptStarted = $true
     $env:SAGA_DIAGNOSTIC_BUILD = if ($Diagnostic) { '1' } else { '0' }
-    python -m pip install -r requirements.txt
+    python -m pip install -r requirements-dev.txt
     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed - build aborted.' }
     python -m unittest discover -s tests -p 'test_*.py'
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed - build aborted.' }

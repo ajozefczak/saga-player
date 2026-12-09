@@ -7,12 +7,12 @@ import sys
 import threading
 import webbrowser
 
-from saga import config, runtime, server, winframe
+from saga import config, instance, runtime, server, winframe
 from saga.paths import WEB_DIR, data_dir
 
 TITLE = "Saga"
 MINI_TITLE = "Saga Mini"
-MINI_SIZE = (380, 136)
+MINI_SIZE = (380, 140)  # logical pixels of the client area; mini.html adapts if Windows gives less
 log = logging.getLogger("saga.app")
 
 
@@ -25,6 +25,7 @@ class Shell:
         self._tray = None
         self._quitting = False
         self._told_about_tray = False
+        self.mini_visible = False
 
     # ---- player remote -------------------------------------------------------------------
     def _js(self, code: str):
@@ -45,23 +46,42 @@ class Shell:
     # ---- windows --------------------------------------------------------------------------
     def show_main(self) -> None:
         if self._mini:
+            self.mini_visible = False
             self._mini.hide()
         self._main.show()
         self._main.restore()
 
     def show_mini(self) -> None:
+        # pywebview sizes a window before it drops the frame, so a frameless window can lose the
+        # height of the old title bar and come up cut off at the bottom: set the size again here.
+        try:
+            self._mini.resize(*MINI_SIZE)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("mini resize failed: %s", exc)
         try:
             import webview
             screen = webview.screens[0]
-            self._mini.move(screen.width - MINI_SIZE[0] - 24, screen.height - MINI_SIZE[1] - 72)
+            self._mini.move(screen.x + screen.width - MINI_SIZE[0] - 24, screen.y + screen.height - MINI_SIZE[1] - 72)
         except Exception:
             pass
+        self.mini_visible = True
         self._mini.show()
         self._main.hide()
         winframe.round_corners(MINI_TITLE)
+        threading.Thread(target=self._wake_mini, name="saga-wake-mini", daemon=True).start()
         self._notify_tray_once()
 
+    def _wake_mini(self) -> None:
+        try:  # evaluate_js waits for the page; keep that off the caller's thread
+            self._mini.evaluate_js("window.sagaMiniWake&&sagaMiniWake()")
+        except Exception:  # noqa: BLE001
+            pass
+
     def hide_all(self) -> None:
+        if not self._tray:  # without a tray icon a hidden Saga could never be reached again
+            self.show_main()
+            return
+        self.mini_visible = False
         self._mini.hide()
         self._main.hide()
         self._notify_tray_once()
@@ -77,14 +97,26 @@ class Shell:
                 pass
 
     def on_main_closing(self):
-        if self._quitting or not self._tray:
+        try:
             config.save_window(self._main.width, self._main.height)
+        except Exception as exc:  # noqa: BLE001 - never block closing on a settings write
+            log.warning("could not save window size: %s", exc)
+        if self._quitting or not self._tray:
+            # pywebview only exits once every window is gone: take the hidden mini player down too,
+            # otherwise an invisible Saga keeps running.
+            self._quitting = True
             if self._tray:
                 self._tray.stop()
+            threading.Thread(target=self._destroy_mini, name="saga-close-mini", daemon=True).start()
             return True
-        config.save_window(self._main.width, self._main.height)
         self.hide_all()
         return False  # keep playing in the tray
+
+    def _destroy_mini(self) -> None:
+        try:
+            self._mini.destroy()
+        except Exception:  # noqa: BLE001 - already gone
+            pass
 
     def _notify_tray_once(self) -> None:
         if self._tray and not self._told_about_tray:
@@ -158,6 +190,8 @@ class MiniBridge:
         self._shell = shell
 
     def state(self) -> str:
+        if not self._shell.mini_visible:  # hidden: don't wake the main window's page every poll
+            return '{"hidden":true}'
         return self._shell.remote_state()
 
     def command(self, name: str, value=None) -> str:
@@ -172,6 +206,19 @@ class MiniBridge:
 
 def main() -> int:
     runtime.prepare()
+    guard = instance.SingleInstance()
+    if not guard.first:
+        if instance.activate_running():
+            log.info("Saga is already running: showed the existing window")
+            return 0
+        log.warning("another Saga holds the instance lock but did not answer; starting anyway")
+    try:
+        return _run(guard)
+    finally:
+        guard.release()
+
+
+def _run(guard: instance.SingleInstance) -> int:
     httpd = server.create_server(desktop=True)
     server.serve_in_thread(httpd)
     url = f"http://127.0.0.1:{httpd.server_port}/"
@@ -197,6 +244,8 @@ def main() -> int:
                                         background_color="#111513", js_api=MiniBridge(shell))
     shell._main.events.closing += shell.on_main_closing
     shell._mini.events.closing += lambda: shell._quitting  # the mini player only hides
+    httpd.saga_handler.on_show = shell.show_main
+    guard.publish(httpd.server_port, httpd.saga_token)
     shell.start_tray()
     webview.start(private_mode=False, storage_path=str(data_dir() / "webview"))
     shell.quit()

@@ -8,11 +8,11 @@
 :root{--bg:#111513;--panel:#273025;--accent:#c0d8a1;--text:#eeeede;--muted:#91998f}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:13px 'DM Sans','Segoe UI',sans-serif;user-select:none}
-body{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px;padding:14px;position:relative;isolation:isolate}
+body{--art:min(92px,calc(100vh - 28px));display:grid;grid-template-columns:var(--art) minmax(0,1fr);align-items:center;gap:14px;padding:14px;position:relative;isolation:isolate}
 .glow{position:absolute;inset:0;z-index:-1;background:radial-gradient(circle at 15% 40%,color-mix(in srgb,var(--accent) 22%,transparent),transparent 60%),linear-gradient(135deg,var(--panel),var(--bg) 70%)}
-.art{width:92px;height:92px;border-radius:10px;overflow:hidden;background:linear-gradient(145deg,var(--panel),var(--bg));display:grid;place-items:center;font-size:40px;color:var(--accent);box-shadow:0 8px 24px #0008}
+.art{width:var(--art);height:var(--art);border-radius:10px;overflow:hidden;background:linear-gradient(145deg,var(--panel),var(--bg));display:grid;place-items:center;font-size:40px;color:var(--accent);box-shadow:0 8px 24px #0008}
 .art img{width:100%;height:100%;object-fit:cover}
-.info{display:flex;flex-direction:column;min-width:0}
+.info{display:flex;flex-direction:column;justify-content:space-between;min-width:0;height:100%;min-height:0}
 .top{display:flex;align-items:flex-start;gap:6px;cursor:move}
 .titles{flex:1;min-width:0}
 b,small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -20,7 +20,7 @@ b{font-size:14px;font-weight:700}small{color:var(--muted);margin-top:2px}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:50%;display:grid;place-items:center}
 button:hover{color:var(--accent)}
 .win{width:24px;height:24px;font-size:14px;color:var(--muted)}
-.controls{display:flex;align-items:center;gap:6px;margin-top:auto}
+.controls{display:flex;align-items:center;gap:6px;flex-shrink:0}
 .controls button{width:30px;height:30px;font-size:15px}
 .controls .play{width:38px;height:38px;background:var(--accent);color:var(--bg);font-size:16px}
 .controls .play:hover{color:var(--bg);filter:brightness(1.08)}
@@ -30,6 +30,7 @@ button:hover{color:var(--accent)}
 .bar span{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:4px}
 .times{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}
 .sleep{font-size:10px;color:var(--accent);margin-left:6px}
+@media (max-height:124px){body{padding:8px 14px;--art:min(92px,calc(100vh - 16px))}.bar{margin:4px 0 3px}.controls .play{width:32px;height:32px}.controls button{width:26px;height:26px}}
 </style>
 </head>
 <body>
@@ -68,7 +69,11 @@ function paint(s){
 }
 const api=()=>window.pywebview&&window.pywebview.api;
 async function call(cmd,value){const a=api();if(a)paint(JSON.parse(await a.command(cmd,value===undefined?null:value)||'null'))}
-async function poll(){try{const a=api();if(a)paint(JSON.parse(await a.state()||'null'))}catch{}setTimeout(poll,700)}
+// While the mini player is hidden the shell answers {"hidden":true} without touching the main
+// window, and polling slows down; sagaMiniWake() (called when it is shown) polls immediately.
+let pollTimer=0;
+async function poll(){clearTimeout(pollTimer);let hidden=false;try{const a=api();if(a){const s=JSON.parse(await a.state()||'null');hidden=!!(s&&s.hidden);if(!hidden)paint(s)}}catch{}pollTimer=setTimeout(poll,hidden?3000:700)}
+window.sagaMiniWake=()=>{if(started)poll()};
 for(const id of ['prev','toggle','next'])$(id).onclick=()=>call(id);
 $('vol').oninput=e=>{draggingVol=true;call('volume',+e.target.value)};$('vol').onchange=()=>{draggingVol=false};
 $('bar').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();call('seek',(e.clientX-r.left)/r.width)};
