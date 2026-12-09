@@ -1,0 +1,7 @@
+pywebview>=6.0
+yt-dlp>=2026.11.23
+mutagen>=1.47
+imageio-ffmpeg>=0.5
+pillow>=10.0
+pyinstaller>=6.0
+pystray>=0.19

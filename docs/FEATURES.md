@@ -1,0 +1,115 @@
+# Saga — expanded Now Playing
+Run with Python 3: Windows: py start.py; macOS/Linux: python3 start.py.
+Click the current track or the expand icon at the right of the playback bar.
+Collapse with the top-right arrow or Escape. Playback continues unchanged.
+Connect your Jellyfin server in settings. Local playback supports HTTP servers.
+
+Library update:
+- Sidebar icons occupy equal-width columns; labels align.
+- Open a playlist and select Edit playlist to change its name, description, or cover.
+- Cover uploads accept JPG, PNG, and WebP up to 5 MB.
+- Jellyfin must permit metadata/image editing for descriptions and covers.
+- Select Artists or click an artist name to see library albums, songs, and available biography/genres.
+- Artist pages show only content in your Jellyfin library, not Spotify's catalog.
+
+Validation: request-level tests cover playback, metadata preservation, image uploads,
+permission failures, and artist requests. Browser and live-server behavior need validation
+with your Jellyfin server.
+
+Artist stage update:
+- Wide band backdrop and large artist name (Jellyfin backdrop first, artist portrait fallback).
+- Your most played uses your Jellyfin play counts; favorites/exploration appear without history.
+- Latest in your library highlights the newest dated album; Still to discover highlights an unplayed song.
+- Discography is oldest to newest by release date/year, with a newest-first toggle and undated albums last.
+- Play artist, shuffle artist, all songs, biography and genres are included.
+- Add a backdrop to the artist in Jellyfin if the banner has no photo.
+
+Listening update:
+- Expand Now Playing, then select Lyrics. Synced lyrics highlight and seek on click; plain lyrics remain readable. Auto-scroll can be turned off.
+- Lyrics come from Jellyfin's /Audio/{id}/Lyrics endpoint. Missing lyrics or unsupported servers show a clear empty state and retry option.
+- Open Play queue to drag upcoming tracks, move them with arrow buttons, remove them, or clear upcoming tracks. The currently playing track stays in place.
+- Song options include Play next. Shuffle rearranges upcoming tracks so the visible queue reflects playback order.
+- Save as playlist snapshots the full queue into a new private Jellyfin playlist. The session queue itself stays local to Saga.
+- Album pages load full metadata and show artwork, release date, duration, disc/track order, genres, labels/studios and credits supplied by Jellyfin.
+- Existing playback, artist, playlist and authentication request tests plus listening-feature tests pass. Browser and live-server testing are still required.
+
+Discovery update:
+- Advanced search groups artists, albums, songs and playlists, with accent-insensitive word matching, genre/year filters and sort options. Song metadata can inherit album genre/year. Artist filters match their releases. Results expand in batches of 20.
+- Your Sagas: On Repeat (known play counts), Forgotten Favorites (unplayed or 30+ days since last known play), Unheard Chapters (no recorded play). Each mix has up to 50 tracks. Play, queue, or save a snapshot as a private Jellyfin playlist.
+- Listening journal: recent Jellyfin/local plays, recently played albums, browser-recorded sessions, monthly top songs and continue-album shortcuts.
+- Detailed journal entries are stored only in this browser, scoped to Jellyfin server and user, capped at 1,000 sessions. Clearing browser data removes them. Different localhost ports and the hosted app have separate browser storage. No token or password is stored in the journal.
+- Monthly stats use qualifying sessions that started in that month in the browser's local timezone, not historical lifetime counts from Jellyfin. A qualified session is 30 seconds or half a shorter track. Seeking does not count as listening.
+- Existing history is not invented. Continue-album shortcuts use positions recorded by Saga in this browser.
+
+Now Playing appearance:
+- Expand Now Playing to access Warm theme, Hide controls when idle, Lyrics, Music video, and Full screen in one toolbar.
+- Warm theme adds amber colors to artwork, lyrics, and video views. Theme and idle-control preferences are remembered in this browser.
+- Idle controls fade after 3.5 seconds during playback. Mouse movement, touch, keyboard input, or pausing reveals them. Keyboard-focused controls and open dialogs stay visible.
+- Full screen uses the browser fullscreen API when available. Collapsing the player exits fullscreen entered by Saga, without restarting audio.
+
+## Collection tools
+Now Playing → Lyrics → Import lyrics uploads UTF-8 `.lrc`, `.elrc`, or `.txt` files (up to 1 MB) to the selected song on Jellyfin. Preview the file and confirm the named song before uploading. Existing lyrics may be replaced. Timed files follow line timing; TXT has no automatic timing. Server support, writable media storage, and editing permission are required.
+
+Album pages have Add / edit shelf. Pin records, mark Listen soon, and keep personal notes. Album shelf is browser-local and separated by Jellyfin server/account; clearing browser data removes it.
+
+Open a playlist → Cover workshop to create a 1024×1024 PNG using a rune seal or up to four album covers, three palettes, and your own title/inscription. Download PNG or save it as the playlist cover in Jellyfin. Missing artwork uses palette tiles; image editing permission is required to save.
+
+## Release layout
+Album and single detail pages use a large cover/title header, compact play/queue/shelf toolbar, full-width track list, and liner notes below the tracks. “Your plays” shows Jellyfin user play counts, with a dash when unavailable. Disc headings appear only on multi-disc releases. The introductory Saga banner appears only while disconnected.
+
+## Resizable sidebar
+Drag the sidebar’s right edge to resize it. Below 160 px it collapses to a 72 px rail with the Saga logo, navigation icons, and playlist covers. Hover icons/covers to see their names. Double-click the divider (or press Enter while it is focused) to toggle expanded/compact mode; arrow keys resize and Home/End choose the minimum/maximum width. Your chosen width is remembered in this browser. Missing playlist covers use rune tiles. Release pages now fill the complete content width.
+
+Playlist pages now share the full-width album layout: large cover and title, description and duration, compact play/edit/add/cover controls, and a track list with thumbnails, album links, favorites, and the existing song menu.
+
+## Music videos in expanded Now Playing
+Expand Now Playing and choose **Music video**. Search your Jellyfin MusicVideo/Video library or select a local video file, then link it to the current song.
+
+- **Song audio + synced video:** the video is muted and follows the song’s play/pause and seek position. Adjust Offset in seconds for introductions; video time equals song time plus the offset. Positive values skip the video intro. A timing offset cannot align different edits or performances throughout their entire length.
+- **Video audio:** the song pauses and the video supplies both picture and sound. The usual play/pause, seek, volume, next, and previous controls operate on this mode. Switching back resumes the song at the corresponding position.
+- Choosing another song or disconnecting releases the old video. Closing video mode or selecting Lyrics returns to song audio.
+- Jellyfin video links and offsets are stored per server/account in this browser, not in Jellyfin metadata. Local files stay on your device and need selecting again after reload.
+- Videos use direct playback. Browser-compatible H.264/AAC MP4 or WebM is recommended; unsupported codecs/containers require conversion before use. Jellyfin access permissions and the same HTTPS/CORS constraints as music still apply. No YouTube embedding or video transcoding is included.
+- In Video audio mode, Jellyfin video playback is reported for linked server videos; the song’s listening journal is paused. Synced video with song audio continues normal song reporting.
+
+## Application themes
+Open **Settings & themes** in the sidebar or the ◐ button in the header to choose Forest (original), Ember (warm copper), Frost (blue), Amethyst (violet), or Midnight (muted navy). Each card applies immediately to navigation, album/playlist pages, dialogs, and the player without restarting playback. The choice is stored in this browser and restored before the interface loads. Selecting an application theme turns off the optional Now Playing Warm theme override; it can be enabled again separately.
+
+
+## Album shelf, Library care and playlist sequencing
+
+The Album shelf uses the standard library layout shared with Favorites: a compact page heading, count, filter buttons and normal page margins, followed by the album grid. Notes and the Listen soon filter remain available.
+
+Library care is available in the sidebar. Refresh metadata checks reviews album artwork, release years, notes and artist information, and artist covers and biographies. Check lyrics runs an explicit three-request-at-a-time scan; failed checks are marked unavailable, and unchecked songs are never labeled missing. Stop scan retains completed checks. Edit details / cover saves album notes, release year, artist biography and images to Jellyfin with your account permissions. Song lyric imports use the existing supported-file uploader. Artist credits should be corrected in file tags or Jellyfin's metadata editor.
+
+On a playlist, Sequence playlist opens a draft. Multi-select tracks and drag them before another row, or use Up, Down, To top and To bottom. Save order checks that Jellyfin's original order has not changed, moves unique playlist entries, then verifies the final order. A failed save may have completed some moves: Reload retrieves the server order before retrying. Closing discards unsaved changes; the playback queue is unchanged. Duplicate entries are labeled, and adding an existing song asks before adding another copy.
+
+Validation includes VM regression checks for selection movement, distinct playlist-entry IDs, concurrent-change detection, failed and verified saves, account isolation and lyric-check states. Live Jellyfin integration still depends on server version, permissions and CORS.
+
+
+## Equalizer
+Open Settings & themes → Equalizer, or Equalizer in expanded Now Playing. Enable it to adjust ten bands (31 Hz–16 kHz), choose Flat, Bass boost, Treble boost, Vocal, Rock or Acoustic, and adjust the preamp. Reset to flat clears the curve and preamp; switching off retains your curve. Settings persist in this browser. Automatic headroom measures the combined EQ curve and reduces output by its peak boost plus a 1 dB margin.
+
+EQ processes song audio, including Song audio + synced video; a video's own soundtrack stays unprocessed. First activation may briefly reload the current stream at its saved position. Jellyfin streams need CORS permission for browser audio processing. If processing fails, Saga disables EQ and retries normal audio while preserving the playback queue and volume. Unsupported browsers keep normal playback.
+
+
+## Now Playing side panel
+The right-hand Now Playing panel opens when you start music on desktop. Use the panel icon in the header to reopen or hide it; your choice is remembered. It shows large artwork, track and album links, a Jellyfin favorite button, a three-line lyrics preview, the song's linked video, artist biography and artwork, credits and Up next. Timed lyrics follow playback and can be clicked to seek. Show all opens expanded lyrics; clicking the cover opens expanded Now Playing.
+
+Artist information and credits come from Jellyfin; missing metadata is shown honestly. Music video links use the existing Jellyfin/local video picker. The panel docks when enough room remains for the library, and becomes an overlay on narrow windows or with a wider navigation sidebar. Expanded Now Playing hides the panel until you collapse it. Closing it does not stop playback.
+
+
+## Playback inspector and cover colors
+Open Playback inspector from Settings & themes, Audio info in the playback bar, the info button in the side panel, or Playback info in expanded Now Playing. It separates Jellyfin's source codec/container, audio bitrate, sample rate, bit depth and channels from the current playback route and EQ state. Source versions are matched using the current device's session when available. Missing values stay “Not reported”; MP3's 192 kbps target is labeled as requested rather than measured. Browser processing sample rate is shown separately and does not claim to be the audio device's output format. Refresh fetches updated server metadata; track/mode changes invalidate old responses. A local video's unexposed codec details remain unknown, and its audio bypasses EQ.
+
+Artwork colors are on by default and can be toggled in Settings & themes or expanded Now Playing. Saga samples the current cover locally and subtly tints only the player and side panel. Your chosen theme supplies text, controls, and the fallback when artwork is missing, unreadable, or blocked by CORS. Warm Now Playing mode takes precedence for the expanded player. Color settings are remembered in this browser.
+
+The side-panel artist image has its own foreground layer, fixing the inherited negative stacking order. An unavailable backdrop retries the artist's primary image; if both fail, a compact unavailable message replaces the empty image area.
+
+
+## Listening Room — first pressing
+The navigation is grouped into Listen, Your music, Explore and Tools. Listen → Listening Room opens a tactile 2D record room, using actual album covers. Browse twelve sleeves at a time, search by album or artist, or filter to pinned albums. Pick a sleeve and flip it for its track list. Drag sleeves to rearrange the shelf; Move on shelf buttons provide the same action without dragging. Layout and selection are saved per Jellyfin account in this browser.
+
+Place a sleeve on the turntable to play its full album in disc/track order. This replaces the current album's remaining tracks while keeping upcoming crate records. Add to crate appends the album to the real session queue. The crate groups contiguous upcoming tracks by album, excluding the remaining tracks of the album currently on the turntable. Move, remove or start queued records using its controls; changes are reflected in Play queue. The crate itself is not a separately saved playlist.
+
+Playback uses the existing player, EQ and Jellyfin reporting. The vinyl spins only during song playback; reduced-motion preferences disable animation. Every drag action also has a button, and sample sleeves can be explored before connecting. This first version focuses on shelves, sleeves, a turntable and queue; it does not add room decoration or a separate 3D navigation system.

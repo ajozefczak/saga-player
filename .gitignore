@@ -1,0 +1,23 @@
+# Python and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+# Generated Windows builds
+build/
+release/
+dist/
+*.egg-info/
+# Local secrets, settings and diagnostics
+.env
+.env.*
+!.env.example
+*.log
+config.json
+webview/
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
