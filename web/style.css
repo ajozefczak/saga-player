@@ -181,3 +181,5 @@ dialog:has(#playbackInspector){width:min(620px,94vw);max-height:90dvh;overflow:a
 .credit-albums{margin-bottom:18px}
 @media(max-width:700px){.credit-identity{gap:16px}.credit-portrait{width:84px;height:84px}}
 .smooth-settings label{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:12px}.smooth-settings select{width:auto;margin:0}
+/* Unified subpages (2.3): every library page uses the All songs header and content frame. */
+.page-content{padding-bottom:40px}.page-content>:first-child:not(.release-toolbar){margin-top:28px}.page-content .queue-toolbar{margin-top:4px}.page-content>.chips:first-child{margin-bottom:22px}

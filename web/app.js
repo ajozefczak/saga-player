@@ -18,6 +18,8 @@ async function loadLibrary(){const session=auth;const [s,a,p]=await Promise.all(
 function renderPlaylists(){$('#playlists').innerHTML=playlists.length?playlists.map(p=>`<button class="sidebar-playlist" data-playlist="${esc(p.Id)}" title="${esc(p.Name)}" aria-label="${esc(p.Name)}">${art(p)}<span class="playlist-name">${esc(p.Name)}</span></button>`).join(''):'<button id="emptyPlaylist" title="Create your first playlist" aria-label="Create your first playlist"><span class="playlist-add-icon" aria-hidden="true">＋</span><span class="playlist-name">Create your first saga</span></button>'}
 const colors=['#667359','#4c5041','#667880','#6b5542','#696056'];
 function art(item,i=0){const n=Math.abs([...item.Name].reduce((a,c)=>a+c.charCodeAt(0),0))%5;let img='';if(auth&&!item.demo){const id=item.ImageTags?.Primary||item.Type==='MusicArtist'?item.Id:item.AlbumId;if(id)img=`<img loading="lazy" src="${esc(endpoint('/Items/'+encodeURIComponent(id)+'/Images/Primary',{maxWidth:500,quality:90,...(item.ImageTags?.Primary||item.AlbumPrimaryImageTag?{tag:item.ImageTags?.Primary||item.AlbumPrimaryImageTag}:{}),api_key:auth.token}))}" alt="">`}return `<div class="art" style="background:linear-gradient(145deg,${colors[n]},#17211b)"><span class="symbol">${['ᛉ','ᚠ','ᛟ','ᛋ','ᚱ'][n]}</span><span class="artlabel">${esc(item.AlbumArtist||item.Artists?.[0]||'SAGA')}</span>${img}</div>`}
+function pageHero({eyebrow='YOUR COLLECTION',title,lead='',meta=[]}){return `<section class="release-hero collection-hero"><span class="release-type">${eyebrow}</span><h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:''}${meta.filter(Boolean).length?`<div class="release-meta">${meta.filter(Boolean).map((m,i)=>`<span>${i?'· ':''}${m}</span>`).join('')}</div>`:''}</section>`}
+function pageBody(html,extra=''){return `<div class="release-content page-content ${extra}">${html}</div>`}
 function card(item){return `<button class="card" data-album="${esc(item.Id)}">${art(item)}<b>${esc(item.Name)}</b><small>${esc(item.AlbumArtist||'Album')}</small></button>`}
 function time(n){n=Number.isFinite(n)?Math.max(0,n):0;return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')}
 function tracks(items){currentList=items;return items.length?`<div class="tablehead"><span>#</span><span>TITLE</span><span class="albumcol">ALBUM</span><span class="durcol">TIME</span><span></span></div>${items.map((s,i)=>`<div class="track"><button data-track="${i}" aria-label="Play ${esc(s.Name)}">${i+1}</button><div class="title">${art(s)}<div><button class="track-name" data-track="${i}">${esc(s.Name)}</button><small>${artistLinks(s)||'Unknown artist'}</small></div></div><span class="albumcol">${esc(s.Album||'—')}</span><span class="durcol">${time((s.RunTimeTicks||0)/1e7)}</span><div class="actions"><button data-fav="${i}" class="${s.UserData?.IsFavorite?'liked':''}" aria-label="Toggle favorite">${s.UserData?.IsFavorite?'♥':'♡'}</button><button data-menu="${i}" aria-label="Song options">⋯</button></div></div>`).join('')}`:'<div class="empty">No songs here yet.</div>'}
@@ -110,7 +112,7 @@ function artistLinks(item){return (item.ArtistItems?.length?item.ArtistItems:(it
 function render(){
   $('#main').classList.toggle('listening-room-page',view==='room'&&!$('#search').value.trim());
   $('#main').classList.toggle('artist-page',view==='artist'&&!$('#search').value.trim());
-  $('#main').classList.toggle('release-page',(['album','playlist','care','import','songs','person'].includes(view))&&!$('#search').value.trim());
+  $('#main').classList.toggle('release-page',!!$('#search').value.trim()||['album','playlist','care','import','songs','person','favorites','albums','artists','queue','shelf','search','mixes','journal'].includes(view));
   if($('#search').value.trim()||view==='search'){renderAdvancedSearch();return}
   if(view==='room'){renderListeningRoom();return}
   if(view==='shelf'){renderShelf();return}
@@ -122,11 +124,13 @@ function render(){
   if(view==='album'){renderAlbumPage();return}
   if(view==='playlist'){renderPlaylistPage();return}
   if(view==='songs'){renderAllSongs();return}
+  if(view==='favorites'){renderFavorites();return}
+  if(view==='albums'){renderAlbumsPage();return}
   if(view==='person'){renderCreditPage();return}
   if(view==='artists'||view==='artist'){
     document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view==='artists'));
     $('#crumb').textContent=view==='artists'?'Artists':artistPage?.item.Name||'Artist';
-    if(view==='artists'){$('#main').innerHTML=`<h1>Artists</h1><p class="subtext">The voices of your library</p><div class="cards artist-grid">${artistIndex().map(a=>`<button class="card" data-artist="${esc(a.Id)}" data-artist-name="${esc(a.Name)}">${art(a)}<b>${esc(a.Name)}</b><small>Artist</small></button>`).join('')||'<p>No artists found in your library.</p>'}</div>`;return}
+    if(view==='artists'){const list=artistIndex();$('#main').innerHTML=pageHero({title:'Artists',lead:'The voices of your library.',meta:[`${list.length.toLocaleString()} ${list.length===1?'artist':'artists'}`,!auth?'Sample library':'']})+pageBody(`<div class="cards artist-grid">${list.map(a=>`<button class="card" data-artist="${esc(a.Id)}" data-artist-name="${esc(a.Name)}">${art(a)}<b>${esc(a.Name)}</b><small>Artist</small></button>`).join('')||'<p>No artists found in your library.</p>'}</div>`);return}
     if(!artistPage){$('#main').innerHTML='<p role="status">Loading artist…</p>';return}
     renderArtistPage();
     return;
