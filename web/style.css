@@ -154,3 +154,30 @@ dialog:has(#playbackInspector){width:min(620px,94vw);max-height:90dvh;overflow:a
 /* A tactile, sleeves{container-type:inline-size}
 
 #sidebar .sidebottom{position:static;margin:24px 0 0}
+/* All songs: the release-page layout used by albums and playlists; the number column grows with the library size. */
+.songs-table .playlist-table-head,.release-page .songs-table .playlist-track{grid-template-columns:var(--num-col,28px) minmax(0,1.6fr) minmax(100px,1fr) 56px 30px 30px}.songs-table .release-track-number{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:1000px){.songs-table .playlist-table-head,.release-page .songs-table .playlist-track{grid-template-columns:var(--num-col,24px) minmax(0,1.5fr) minmax(70px,1fr) 42px 26px 26px}}
+@media(max-width:700px){.songs-table .playlist-table-head,.release-page .songs-table .playlist-track{grid-template-columns:var(--num-col,22px) minmax(0,1fr) 36px 25px 25px}}
+/* Music video fills every pixel left between the toolbar and the transport. */
+.player.expanded.with-video{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,600px) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;align-items:center;gap:10px 24px;padding:76px 24px 14px;overflow:hidden;height:100dvh}
+.player.expanded.with-video .video-panel:not([hidden]){grid-column:1/-1;grid-row:1;align-self:stretch;width:100%;height:100%;min-height:0;display:flex;flex-direction:column;gap:8px}
+.player.expanded.with-video #musicVideo{flex:1 1 0;min-height:0;width:100%;height:100%;max-height:none;aspect-ratio:auto;border-radius:6px;cursor:zoom-in}
+:fullscreen .player.expanded.with-video #musicVideo{cursor:zoom-out}
+.player.expanded.with-video .video-tools{gap:10px}.player.expanded.with-video #videoStatus{margin-left:auto;min-height:0}
+.player.expanded.with-video .video-bottom{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.player.expanded.with-video .transport{grid-column:2;grid-row:2;width:100%;margin:0}
+.player.expanded.with-video .volume{grid-column:3;grid-row:2;justify-self:end;margin:0}
+@media(max-width:850px){.player.expanded.with-video{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;padding:140px 12px 12px}.player.expanded.with-video .transport{grid-column:1;grid-row:2}.player.expanded.with-video .volume{grid-column:1;grid-row:3;justify-self:center}.player.expanded.with-video .video-panel:not([hidden]){flex:1;min-height:0}.player.expanded.with-video #musicVideo{max-height:none}}
+@media(max-width:450px){.player.expanded.with-video{padding-top:180px}}
+@media(max-height:600px) and (min-width:851px){.player.expanded.with-video{padding-top:70px}}
+/* Music video thumbnails (side panel and picker). */
+.np-video-preview video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.np-video:hover .np-video-preview>span{background:var(--green);color:var(--bg)}
+.video-results button{display:flex;align-items:center;gap:12px}.video-result-thumb{position:relative;flex:none;width:96px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:var(--bg);display:grid;place-items:center;color:var(--muted)}.video-result-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.video-result-text{min-width:0}
+/* Clickable credits and the contributor page. */
+.credit-link{padding:0;font:inherit;color:inherit;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px;cursor:pointer}.credit-link:hover,.credit-link:focus-visible{color:var(--green);text-decoration-color:currentColor}
+.credit-identity{display:flex;align-items:center;gap:28px}.credit-portrait{width:150px;height:150px;flex:none;border-radius:50%;object-fit:cover;box-shadow:0 12px 40px #0006}.credit-hero .release-back{margin-bottom:18px}.credit-hero .credit-identity p{margin:0 0 10px}
+.credit-role-tag{display:inline-block;margin-left:6px;padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:10px;color:var(--muted)}
+.credit-albums{margin-bottom:18px}
+@media(max-width:700px){.credit-identity{gap:16px}.credit-portrait{width:84px;height:84px}}
+.smooth-settings label{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:12px}.smooth-settings select{width:auto;margin:0}

@@ -15,6 +15,7 @@ DEFAULTS: dict[str, Any] = {
     "auto_lookup": True,        # fill metadata from the iTunes catalogue when confident
     "embed_cover": True,
     "window": {"width": 1360, "height": 860},
+    "mini": {},                 # {"rect": [l, t, r, b]} in physical pixels once the mini player was placed
 }
 FORMATS = {"mp3", "m4a", "opus", "flac"}
 QUALITIES = {"128", "192", "256", "320"}
@@ -75,14 +76,40 @@ def update(changes: dict[str, Any]) -> dict[str, Any]:
     return load()
 
 
-def save_window(width: int, height: int) -> None:
-    if width < 640 or height < 480:
-        return
+def _patch(key: str, changes: dict[str, Any]) -> None:
     with _lock:
         data = dict(DEFAULTS)
         try:
             data.update(json.loads(_path.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
-        data["window"] = {"width": int(width), "height": int(height)}
+        current = data.get(key) if isinstance(data.get(key), dict) else {}
+        data[key] = {**current, **changes}
         _write(data)
+
+
+def _clean_rect(rect: Any) -> list[int] | None:
+    try:
+        left, top, right, bottom = (int(v) for v in rect)
+    except (TypeError, ValueError):
+        return None
+    return [left, top, right, bottom] if right > left and bottom > top else None
+
+
+def save_window(width: int | None, height: int | None, rect: Any = None, maximized: bool | None = None) -> None:
+    """Remember the main window. Size is skipped while maximized; rect is the restored frame in physical pixels."""
+    changes: dict[str, Any] = {}
+    if width is not None and height is not None and width >= 640 and height >= 480:
+        changes.update(width=int(width), height=int(height))
+    if rect is not None and (clean := _clean_rect(rect)):
+        changes["rect"] = clean
+    if maximized is not None:
+        changes["maximized"] = bool(maximized)
+    if changes:
+        _patch("window", changes)
+
+
+def save_mini(rect: Any) -> None:
+    """Remember where the mini player was left (physical pixels)."""
+    if clean := _clean_rect(rect):
+        _patch("mini", {"rect": clean})
