@@ -1,4 +1,4 @@
-# Saga 2.1
+# Saga 2.3
 
 A Norse-inspired music front end for Jellyfin, now a standalone Windows app with a YouTube importer.
 
@@ -17,7 +17,7 @@ The interactive vinyl update is included. This package adds diagnostics; the rep
 
 | Goal | How |
 |---|---|
-| Use the app | Unzip `Saga-2.1.0-windows.zip` and run `Saga\Saga.exe`. No Python needed. |
+| Use the app | Unzip `Saga-2.3.0-windows.zip` and run `Saga\Saga.exe`. No Python needed. |
 | Run from source | `pip install -r requirements.txt`, then `python saga_app.py` (native window) or `python start.py` (browser). |
 | Build the exe | `powershell -ExecutionPolicy Bypass -File build.ps1` → `release\Saga\Saga.exe` and a zip. Build from a short path (e.g. `C:\saga`); very long folder names break PyInstaller on Windows. |
 | Run the tests | `python -m unittest discover -s tests` |
@@ -29,6 +29,19 @@ Requires Windows 10/11 with the Microsoft Edge WebView2 runtime (preinstalled on
 In the Listening Room, grab the exposed vinyl edge and drag the record out of its sleeve onto the turntable. The turntable highlights a valid drop. Releasing elsewhere, pressing Escape or losing window focus returns the record without changing playback. Mouse, touch and pen use the same gesture. **Pull out record** and **Place on turntable** remain keyboard-accessible alternatives. Reduced-motion preferences skip the landing animation.
 
 Gesture regression checks: `node --test tests/test_room_gesture.cjs`.
+
+## New in 2.3
+
+- **One layout for every library page.** Play queue, Albums, Artists, Favorites, Album shelf, Search your realm, Your Sagas and Listening journal now share the All songs layout: the same collection header with a short description and counts, the same content frame and, wherever songs are listed (Favorites, search results, mixes), the same track table with artwork, album, time, ♡ and ⋯.
+
+## New in 2.2
+
+- **All songs, aligned.** All songs now uses the same page layout as albums, playlists and Library care: a collection header, Play / Shuffle all, and the same track table with artwork, album links and a number column that grows for big libraries.
+- **Music video fills the window.** Opening a music video expands Now Playing and the video takes all the free space between the toolbar and the playback controls. Double-click the video for full screen.
+- **Video thumbnails.** The *Music video* card in the right-hand Now Playing panel shows a thumbnail: Jellyfin artwork (Primary, Thumb or Backdrop) when the video has it, otherwise a frame from the video itself, also for local files. The video picker shows thumbnails too.
+- **Clickable credits.** In an album's credits (and in the Now Playing panel) choose a producer, composer or musician to open their page: every recording and release in your collection with their name, their roles, and Play / Shuffle. This uses Jellyfin's person metadata, so it only finds what your files or Jellyfin metadata contain; performer and album-artist names are matched too.
+- **Smooth pause and resume.** Settings & themes → *Smooth pause*: a short fade-out when you pause and a gentle fade-in when you resume (Short, Medium or Long). Off by default. Works for the play button, Space, media keys, the tray and the mini player.
+- **Multiple monitors.** Saga remembers where the main window (including maximized) and the mini player were. If that monitor is gone at the next start, or is disconnected while Saga runs, the windows are moved onto a connected screen instead of staying out of reach.
 
 ## New in 2.1
 
