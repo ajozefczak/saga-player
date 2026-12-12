@@ -1,7 +1,14 @@
-pywebview>=6.0
-yt-dlp>=2026.11.23
-mutagen>=1.47
-imageio-ffmpeg>=0.5
-pillow>=10.0
-pyinstaller>=6.0
-pystray>=0.19
+# Runtime dependencies, pinned so every build bundles the same versions.
+# Upgrade deliberately: change a pin, run the tests and a Windows build, then commit.
+pywebview==6.2.1
+pythonnet==3.2.1 ; sys_platform == "win32"
+clr_loader==0.3.1 ; sys_platform == "win32"
+cffi==2.1.1 ; sys_platform == "win32"
+proxy_tools==0.1.0
+bottle==0.13.5
+yt-dlp==2026.12.6
+mutagen==1.48.1
+imageio-ffmpeg==0.8.2
+pillow==13.0.0
+pystray==0.19.5
+six==1.17.0

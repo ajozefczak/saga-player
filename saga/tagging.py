@@ -11,7 +11,7 @@ from typing import Any
 
 USER_AGENT = "Saga/2.0 (+local music manager)"
 _NOISE = re.compile(
-    r"[\(\[\{][^\)\]\}]*(official|video|audio|lyric|lyrics|visuali[sz]er|hd|hq|4k|remaster(ed)?|m/?v|clip|live)[^\)\]\}]*[\)\]\}]",
+    r"[\(\[\{][^\)\]\}]*\b(official|video|audio|lyric|lyrics|visuali[sz]er|hd|hq|4k|remaster(ed)?|m/?v|clip|live)\b[^\)\]\}]*[\)\]\}]",
     re.I,
 )
 _TRAILING = re.compile(r"\s*[|｜]\s*.*$")
@@ -24,9 +24,20 @@ def clean_title(text: str) -> str:
     return re.sub(r"\s{2,}", " ", text).strip(" -–—_")
 
 
-def safe_name(text: str, fallback: str = "Unknown") -> str:
-    text = _INVALID.sub("_", (text or "").strip()).rstrip(". ")
-    return (text[:120] or fallback)
+_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+MAX_SEGMENT = 120
+
+
+def safe_name(text: str, fallback: str = "Unknown", limit: int = MAX_SEGMENT) -> str:
+    """Make one path segment that Windows accepts: no invalid characters, no reserved device names,
+    no trailing dot or space (also after truncation)."""
+    text = _INVALID.sub("_", (text or "").strip())[:max(1, limit)].rstrip(". ")
+    if not text:
+        return fallback
+    base, dot, rest = text.partition(".")
+    if base.rstrip(" ").upper() in _RESERVED:  # Windows also refuses "AUX.mp3": mark the base name
+        text = f"{base.rstrip(' ')}_{dot}{rest}"[:max(1, limit)].rstrip(". ")
+    return text
 
 
 def guess_metadata(info: dict[str, Any]) -> dict[str, Any]:

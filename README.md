@@ -1,4 +1,4 @@
-# Saga 2.4
+# Saga 2.5
 
 A Norse-inspired music front end for Jellyfin, now a standalone Windows app with a YouTube importer.
 
@@ -17,8 +17,8 @@ The interactive vinyl update is included. This package adds diagnostics; the rep
 
 | Goal | How |
 |---|---|
-| Use the app | Unzip `Saga-2.4.0-windows.zip` and run `Saga\Saga.exe`. No Python needed. |
-| Run from source | `pip install -r requirements.txt`, then `python saga_app.py` (native window) or `python start.py` (browser). |
+| Use the app | Unzip `Saga-2.5.0-windows.zip` and run `Saga\Saga.exe`. No Python needed. |
+| Run from source | Python 3.11+ (pythonnet needs it). `pip install -r requirements.txt`, then `python saga_app.py` (native window) or `python start.py` (browser). |
 | Build the exe | `powershell -ExecutionPolicy Bypass -File build.ps1` → `release\Saga\Saga.exe` and a zip. Build from a short path (e.g. `C:\saga`); very long folder names break PyInstaller on Windows. |
 | Run the tests | `python -m unittest discover -s tests` |
 
@@ -29,6 +29,12 @@ Requires Windows 10/11 with the Microsoft Edge WebView2 runtime (preinstalled on
 In the Listening Room, grab the exposed vinyl edge and drag the record out of its sleeve onto the turntable. The turntable highlights a valid drop. Releasing elsewhere, pressing Escape or losing window focus returns the record without changing playback. Mouse, touch and pen use the same gesture. **Pull out record** and **Place on turntable** remain keyboard-accessible alternatives. Reduced-motion preferences skip the landing animation.
 
 Gesture regression checks: `node --test tests/test_room_gesture.cjs`.
+
+## New in 2.5
+
+- **Listening Room shelf fix.** Choosing the last record on the right of the shelf no longer pushes the whole room sideways and leaves an empty strip beside the sidebar. Only the shelf scrolls to centre the record.
+- **Mini player is never cut off.** The mini player gets its full size every time it opens (pywebview could create it shorter than intended, and that short size was then remembered). If the content still needs more room, for example with Windows text scaling, the mini player grows upwards to fit.
+- **Fixes from the code review** that had not reached the main line yet: closing Saga without a tray icon no longer leaves an invisible process; only one Saga runs at a time (a second launch brings the running window to the front); the yt-dlp self-update is checked against its SHA-256 checksum; file names avoid Windows reserved names and stay under MAX_PATH; large Jellyfin libraries load pages in parallel; long song lists render in chunks; search waits briefly while you type; the hidden mini player stops polling the main window; cancelling an import works after the download step; dependencies are pinned.
 
 ## New in 2.4
 
@@ -65,7 +71,7 @@ Sidebar → Tools → **Import from YouTube**.
 4. Press **Download**. Files are converted, tagged (ID3 / MP4 / Vorbis, with cover) and saved as `Artist/Album/NN - Title.ext`.
 5. When the queue finishes Saga asks Jellyfin to rescan (`/Library/Refresh`) and reloads your library. This needs a Jellyfin administrator account; otherwise Jellyfin finds the files on its next scheduled scan. If Jellyfin runs on another computer, pick a shared/mapped folder it can read.
 
-If YouTube changes and downloads start failing, use **Update yt-dlp** in the same panel and restart Saga.
+If YouTube changes and downloads start failing, use **Update yt-dlp** in the same panel and restart Saga. The update is checked against yt-dlp's published SHA-256 checksum before it is kept; if an updated copy ever fails to load, Saga sets it aside as `yt-dlp.broken` and falls back to the bundled version.
 Only download content you have the right to download.
 
 ## Layout
@@ -76,11 +82,13 @@ start.py        same server, opened in your browser
 saga/           server, yt-dlp pipeline, tagging, config, Windows frame theming
 web/            the Saga interface (HTML/CSS/JS); pages.css is the shared page style
 tests/          backend regression tests
-saga.spec, build.ps1, requirements.txt   packaging
+saga.spec, build.ps1, requirements*.txt   packaging (versions are pinned; pyinstaller is in requirements-dev.txt)
 ```
 
 User data lives in `%APPDATA%\Saga` (settings, log `saga.log`, browser profile, optional updated yt-dlp).
 
 ## Security notes
+
+Only one Saga runs at a time: launching it again brings the running window to the front, so settings stored in the page are never split across two origins.
 
 The local server listens on 127.0.0.1 only. API calls need a per-launch token embedded in the page, other `Host` headers are rejected, and only YouTube links are accepted. Your Jellyfin password is never stored; the session token stays in the window's session storage.

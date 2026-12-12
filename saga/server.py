@@ -31,6 +31,7 @@ class Handler(SimpleHTTPRequestHandler):
     allowed_hosts: set[str] = set()
     jobs = None  # JobManager, created lazily so the UI still loads without yt-dlp
     desktop = False
+    on_show: Callable[[], None] | None = None  # set by the desktop shell: bring the window to the front
 
     # ---- plumbing -------------------------------------------------------------------------
     def log_message(self, fmt: str, *args: Any) -> None:  # silence per-request console noise
@@ -54,6 +55,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _read_json(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or 0)
+        if length < 0:
+            raise ApiError("Invalid Content-Length.")
         if length > MAX_BODY:
             raise ApiError("Request too large.", 413)
         if not length:
@@ -187,6 +190,15 @@ def _open_folder(_h: Handler, _body: dict) -> dict:
     return {"ok": True}
 
 
+def _show(h: Handler, _body: dict) -> dict:
+    """A second launch asks the running instance to show its window instead of starting again."""
+    callback = type(h).on_show
+    if callback is None:
+        return {"ok": False}
+    callback()
+    return {"ok": True}
+
+
 ROUTES: dict[tuple[str, str], Callable[..., Any]] = {
     ("GET", "/api/status"): _status,
     ("POST", "/api/config"): _config,
@@ -198,6 +210,7 @@ ROUTES: dict[tuple[str, str], Callable[..., Any]] = {
     ("POST", "/api/jobs/clear"): _clear,
     ("POST", "/api/ytdlp/update"): _update,
     ("POST", "/api/system/open-folder"): _open_folder,
+    ("POST", "/api/system/show"): _show,
 }
 
 
@@ -228,6 +241,7 @@ def create_server(desktop: bool = False) -> ThreadingHTTPServer:
         handler.allowed_hosts = {f"127.0.0.1:{actual}", f"localhost:{actual}"}
         server.daemon_threads = True
         server.saga_token = handler.token  # type: ignore[attr-defined]
+        server.saga_handler = handler  # type: ignore[attr-defined]
         return server
     raise SystemExit(f"No free local port found: {last_error}")
 

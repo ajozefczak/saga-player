@@ -64,9 +64,12 @@ function renderRoomShelf(){
  if(view!=='room'||!$('#roomRecords'))return;const state=roomContext(),items=roomVisibleAlbums(),shown=items.slice(0,240);
  $('#roomRecords').innerHTML=shown.map(a=>`<button class="lr-record ${state.selected===a.Id?'selected':''}" draggable="true" data-room-record="${esc(a.Id)}" aria-pressed="${state.selected===a.Id}" title="${esc(a.Name)} — ${esc(a.AlbumArtist||'Album')}"><span class="lr-record-cover">${art(a)}</span><span class="lr-record-text"><b>${esc(a.Name)}</b><small>${esc(a.AlbumArtist||'Album')}</small></span></button>`).join('')||'<p class="lr-empty">No records match. Try another search or show all albums.</p>';
  $('#roomShelfCount').textContent=items.length+(items.length===1?' record':' records')+(items.length>shown.length?` · showing ${shown.length}, search to narrow`:'');
- const sel=$('#roomRecords .selected');if(sel)sel.scrollIntoView({block:'nearest',inline:'center'});
+ const sel=$('#roomRecords .selected');if(sel)centerRoomRecord(sel);
  updateRoomShelfArrows();
 }
+// Center a record inside the shelf only. scrollIntoView also scrolled the clipped room and the page,
+// which left an empty strip beside the sidebar after choosing the last record.
+function centerRoomRecord(el){const r=$('#roomRecords');if(!r||!el)return;const target=el.offsetLeft-r.offsetLeft-(r.clientWidth-el.offsetWidth)/2;r.scrollLeft=Math.max(0,Math.min(target,r.scrollWidth-r.clientWidth))}
 function updateRoomShelfArrows(){const r=$('#roomRecords');if(!r)return;$('#roomShelfPrev').disabled=r.scrollLeft<=4;$('#roomShelfNext').disabled=r.scrollLeft+r.clientWidth>=r.scrollWidth-4}
 function renderRoomSleeve(){
  if(view!=='room'||!$('#roomSleeve'))return;const state=roomContext(),album=albums.find(a=>a.Id===state.selected),items=state.cache.get(state.selected);
