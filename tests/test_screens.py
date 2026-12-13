@@ -84,7 +84,44 @@ class PersistenceTests(unittest.TestCase):
                 patch.object(saga_app.winpos, "scale_factor", return_value=1.0):
             start = saga_app.initial_positions(settings)
         self.assertEqual(start["main"], (2000, 100))
-        self.assertEqual(start["mini"], (1516, 880))  # no saved mini spot: primary corner
+        # no saved mini spot: bottom-right corner of the primary screen, 24 px margins
+        self.assertEqual(start["mini"], (LEFT[2] - saga_app.MINI_SIZE[0] - 24, LEFT[3] - saga_app.MINI_SIZE[1] - 24))
+
+    def test_mini_size_is_reapplied_with_scale_and_frame(self):
+        # 2.5: the mini player gets its full client height back even if it was created too short
+        self.assertEqual(saga_app.mini_window_size(1.0), saga_app.MINI_SIZE)
+        self.assertEqual(saga_app.mini_window_size(1.5, (2, 2)),
+                         (round(saga_app.MINI_SIZE[0] * 1.5) + 2, round(saga_app.MINI_SIZE[1] * 1.5) + 2))
+
+    def test_place_mini_resizes_a_short_window(self):
+        shell = saga_app.Shell()
+        moves = []
+        with patch.object(saga_app.winpos, "work_areas", return_value=[LEFT]), \
+                patch.object(saga_app.winpos, "window_scale", return_value=1.25), \
+                patch.object(saga_app.winpos, "frame_extra", return_value=(0, 0)), \
+                patch.object(saga_app.winpos, "window_rect", return_value=(0, 0, 475, 140)), \
+                patch.object(saga_app.config, "load", return_value={"mini": {"rect": [1000, 800, 1475, 940]}}), \
+                patch.object(saga_app.winpos, "move", side_effect=lambda *a, **k: moves.append((a, k))):
+            shell._place_mini()
+        (title, rect), kwargs = moves[0]
+        self.assertEqual(title, saga_app.MINI_TITLE)
+        self.assertTrue(kwargs.get("resize"))
+        self.assertEqual(rect[3] - rect[1], round(saga_app.MINI_SIZE[1] * 1.25))
+
+    def test_fit_mini_grows_upwards_and_stays_on_screen(self):
+        shell = saga_app.Shell()
+        moves = []
+        with patch.object(saga_app.winpos, "work_areas", return_value=[LEFT]), \
+                patch.object(saga_app.winpos, "window_scale", return_value=1.0), \
+                patch.object(saga_app.winpos, "frame_extra", return_value=(0, 0)), \
+                patch.object(saga_app.winpos, "window_rect", return_value=(1516, 876, 1896, 1016)), \
+                patch.object(saga_app.winpos, "move", side_effect=lambda *a, **k: moves.append(a[1])):
+            shell.fit_mini(170)
+            shell.fit_mini(150)  # never shrinks below what was already asked for
+            shell.fit_mini(9999)  # capped
+        self.assertEqual(moves[0], (1516, 846, 1896, 1016))
+        self.assertEqual(len(moves), 2)
+        self.assertEqual(moves[1][3] - moves[1][1], saga_app.MINI_MAX_HEIGHT)
 
     def test_no_monitor_information_lets_pywebview_center(self):
         with patch.object(saga_app.winpos, "work_areas", return_value=[]):

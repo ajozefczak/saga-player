@@ -1,6 +1,7 @@
 /* The Listening Room — second pressing. Ambient light from the record, a hi-fi deck, a sliding shelf. */
 main.listening-room-page{max-width:none;padding:0;container-type:inline-size}
 .lr{position:relative;isolation:isolate;min-height:calc(100vh - 190px);padding:34px 40px 48px;overflow:hidden}
+@supports(overflow:clip){.lr{overflow:clip}}
 .lr-ambient{position:absolute;inset:-80px;z-index:-3;background:var(--bg) center/cover no-repeat;filter:blur(70px) saturate(1.25);opacity:0;transform:scale(1.15);transition:opacity 1.2s ease,background-image .6s}
 .lr-ambient.has-art{opacity:.42}
 .lr::before{content:'';position:absolute;inset:0;z-index:-2;background:radial-gradient(ellipse 90% 70% at 50% 0%,transparent 0,color-mix(in srgb,var(--bg) 70%,transparent) 60%,var(--bg) 100%),linear-gradient(180deg,transparent 55%,var(--bg))}

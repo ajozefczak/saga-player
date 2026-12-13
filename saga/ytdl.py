@@ -1,7 +1,9 @@
 """YouTube -> audio library pipeline built on yt-dlp, ffmpeg and mutagen."""
 from __future__ import annotations
 
+import hashlib
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -9,6 +11,7 @@ import threading
 import time
 import urllib.request
 import uuid
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -21,13 +24,31 @@ log = logging.getLogger("saga.ytdl")
 ALLOWED_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 PLUGIN_ZIP = data_dir() / "plugins" / "yt-dlp"
 UPDATE_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+SUMS_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS"
+MAX_PATH = 240  # stay under Windows' 260-character limit with room for " (n)" and the extension
 _no_window = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 
 def _bootstrap_ytdlp():
-    """Prefer a user-updated yt-dlp zipapp over the bundled copy (YouTube changes often)."""
-    if PLUGIN_ZIP.is_file() and str(PLUGIN_ZIP) not in sys.path:
-        sys.path.insert(0, str(PLUGIN_ZIP))
+    """Prefer a user-updated yt-dlp zipapp over the bundled copy (YouTube changes often).
+
+    If the updated copy cannot be imported (damaged file, or it needs modules that are not in the
+    bundle), it is set aside as ``yt-dlp.broken`` and the bundled copy is used instead."""
+    plugin = str(PLUGIN_ZIP)
+    if PLUGIN_ZIP.is_file() and plugin not in sys.path:
+        sys.path.insert(0, plugin)
+        try:
+            import yt_dlp  # noqa: WPS433
+            return yt_dlp
+        except Exception:  # noqa: BLE001
+            log.exception("updated yt-dlp failed to load; falling back to the bundled copy")
+            sys.path.remove(plugin)
+            for name in [m for m in sys.modules if m == "yt_dlp" or m.startswith("yt_dlp.")]:
+                del sys.modules[name]
+            try:
+                PLUGIN_ZIP.replace(PLUGIN_ZIP.with_name("yt-dlp.broken"))
+            except OSError as exc:
+                log.warning("could not set aside the broken yt-dlp: %s", exc)
     import yt_dlp  # noqa: WPS433
     return yt_dlp
 
@@ -156,8 +177,10 @@ class JobManager:
     def cancel(self, job_id: str) -> bool:
         with self._lock:
             job = self._jobs.get(job_id)
-            if job and job["status"] in {"queued", "downloading", "converting"}:
+            if job and job["status"] in {"queued", "downloading", "converting", "tagging"}:
                 job["cancel"] = True
+                if job["status"] == "queued":  # not started yet: the worker will skip it
+                    job.update(status="cancelled", message="Cancelled")
                 return True
         return False
 
@@ -179,6 +202,7 @@ class JobManager:
             work.mkdir(parents=True, exist_ok=True)
             self._set(job, status="downloading", message="Downloading audio…")
             info = self._download(job, cfg, work)
+            self._check_cancel(job)
             self._set(job, status="converting", progress=0.96, message="Preparing tags…")
             guessed = tagging.guess_metadata(info)
             for key, value in guessed.items():          # user-supplied values always win
@@ -204,8 +228,10 @@ class JobManager:
             if audio is None:
                 raise RuntimeError("The converted audio file was not produced.")
             cover = self._cover(work, info, chosen_cover, cfg) if cfg.get("embed_cover") else None
+            self._check_cancel(job)
             self._set(job, status="tagging", progress=0.98, message="Writing metadata…")
             tagging.write_tags(audio, meta, cover)
+            self._check_cancel(job)  # last point before the file lands in the library
             final = self._place(audio, meta, Path(cfg["music_dir"]))
             self._set(job, status="done", progress=1.0, message="Added to library folder", path=str(final),
                       title=meta["title"], artist=meta["artist"])
@@ -216,6 +242,11 @@ class JobManager:
             self._set(job, status="error", error=_friendly_error(exc), message="Failed")
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+    @staticmethod
+    def _check_cancel(job: dict[str, Any]) -> None:
+        if job["cancel"]:
+            raise Cancelled
 
     def _download(self, job: dict[str, Any], cfg: dict[str, Any], work: Path) -> dict[str, Any]:
         def hook(data: dict[str, Any]) -> None:
@@ -228,16 +259,20 @@ class JobManager:
             elif data.get("status") == "finished":
                 self._set(job, progress=0.92, message="Converting…", status="converting")
 
+        def post_hook(_data: dict[str, Any]) -> None:  # called before and after each ffmpeg step
+            if job["cancel"]:
+                raise Cancelled
+
         post = {"key": "FFmpegExtractAudio", "preferredcodec": cfg["audio_format"]}
         if cfg["audio_format"] != "flac":
             post["preferredquality"] = cfg["audio_quality"]
         opts = {**_base_opts(), "format": "bestaudio/best", "noplaylist": True, "writethumbnail": True,
-                "outtmpl": str(work / "%(id)s.%(ext)s"), "progress_hooks": [hook],
+                "outtmpl": str(work / "%(id)s.%(ext)s"), "progress_hooks": [hook], "postprocessor_hooks": [post_hook],
                 "postprocessors": [post], "restrictfilenames": True, "windowsfilenames": True}
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(job["url"], download=True) or {}
-        except yt_dlp.utils.DownloadError as exc:
+        except Exception as exc:  # yt-dlp may wrap our Cancelled in DownloadError/PostProcessingError
             if job["cancel"]:
                 raise Cancelled from exc
             raise
@@ -267,29 +302,76 @@ class JobManager:
             log.info("cover conversion failed: %s", exc)
             return None
 
+    _place_lock = threading.Lock()
+
     @staticmethod
-    def _place(audio: Path, meta: dict[str, str], library: Path) -> Path:
-        folder = library / tagging.safe_name(meta["albumArtist"] or meta["artist"]) / tagging.safe_name(meta["album"])
-        folder.mkdir(parents=True, exist_ok=True)
+    def _segments(meta: dict[str, str], library: Path, suffix: str) -> tuple[str, str, str]:
+        """Artist, album and file stem, shortened evenly until the full path fits MAX_PATH."""
         track = tagging._num(meta.get("track", ""))
-        stem = tagging.safe_name(f"{track:02d} - {meta['title']}" if track else meta["title"])
-        target, n = folder / f"{stem}{audio.suffix}", 2
-        while target.exists():
-            target = folder / f"{stem} ({n}){audio.suffix}"
-            n += 1
-        shutil.move(str(audio), str(target))
+        raw = (meta["albumArtist"] or meta["artist"], meta["album"],
+               f"{track:02d} - {meta['title']}" if track else meta["title"])
+        budget = MAX_PATH - len(str(library)) - len(suffix) - len(" (99)") - 3  # three separators
+        limit = tagging.MAX_SEGMENT
+        while True:
+            parts = tuple(tagging.safe_name(text, limit=limit) for text in raw)
+            if sum(map(len, parts)) <= budget or limit <= 8:
+                return parts  # type: ignore[return-value]
+            limit -= 4
+
+    @classmethod
+    def _place(cls, audio: Path, meta: dict[str, str], library: Path) -> Path:
+        artist, album, stem = cls._segments(meta, library, audio.suffix)
+        folder = library / artist / album
+        folder.mkdir(parents=True, exist_ok=True)
+        with cls._place_lock:  # two workers must never pick the same free name
+            target, n = folder / f"{stem}{audio.suffix}", 2
+            while target.exists():
+                target = folder / f"{stem} ({n}){audio.suffix}"
+                n += 1
+            shutil.move(str(audio), str(target))
         return target
 
 
+def _expected_sha256(sums: str, name: str = "yt-dlp") -> str:
+    """Pick the checksum of ``name`` out of yt-dlp's SHA2-256SUMS release file."""
+    for line in sums.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == name and len(parts[0]) == 64:
+            return parts[0].lower()
+    raise RuntimeError("The yt-dlp release does not list a checksum for the update.")
+
+
+def _fetch(url: str, timeout: float) -> urllib.request.addinfourl:
+    request = urllib.request.Request(url, headers={"User-Agent": tagging.USER_AGENT})
+    return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310 - fixed https URL
+
+
+def verify_update(path: Path, expected_sha256: str) -> None:
+    """Raise unless ``path`` is a zip app with the published checksum."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != expected_sha256:
+        raise RuntimeError("The downloaded yt-dlp does not match its published checksum. Try again later.")
+    if not zipfile.is_zipfile(path):
+        raise RuntimeError("The downloaded yt-dlp is not a valid zip application.")
+    with zipfile.ZipFile(path) as archive:
+        if "yt_dlp/__init__.py" not in archive.namelist():
+            raise RuntimeError("The downloaded file does not contain yt-dlp.")
+
+
 def update_ytdlp() -> str:
-    """Download the official yt-dlp zipapp for use on the next launch."""
+    """Download the official yt-dlp zipapp, verify it against SHA2-256SUMS and keep it for the next launch."""
     PLUGIN_ZIP.parent.mkdir(parents=True, exist_ok=True)
+    with _fetch(SUMS_URL, 30) as response:
+        expected = _expected_sha256(response.read(200_000).decode("utf-8", "replace"))
     tmp = PLUGIN_ZIP.with_suffix(".part")
-    request = urllib.request.Request(UPDATE_URL, headers={"User-Agent": tagging.USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response, open(tmp, "wb") as handle:  # noqa: S310
-        shutil.copyfileobj(response, handle)
-    if tmp.stat().st_size < 1_000_000:
+    try:
+        with _fetch(UPDATE_URL, 60) as response, open(tmp, "wb") as handle:
+            shutil.copyfileobj(response, handle)
+        verify_update(tmp, expected)
+        os.replace(tmp, PLUGIN_ZIP)
+    finally:
         tmp.unlink(missing_ok=True)
-        raise RuntimeError("The downloaded yt-dlp file looks incomplete.")
-    tmp.replace(PLUGIN_ZIP)
     return "yt-dlp was updated. Restart Saga to use the new version."

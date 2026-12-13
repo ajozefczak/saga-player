@@ -106,6 +106,32 @@ def window_rect(title: str) -> Rect | None:
         return None
 
 
+def frame_extra(title: str) -> tuple[int, int]:
+    """Width and height the window adds around its client area (0, 0 for a truly frameless window)."""
+    user32, hwnd = _user32(), find(title)
+    if not hwnd:
+        return (0, 0)
+    outer, inner = _RECT(), _RECT()
+    try:
+        if not (user32.GetWindowRect(hwnd, ctypes.byref(outer)) and user32.GetClientRect(hwnd, ctypes.byref(inner))):
+            return (0, 0)
+    except OSError:
+        return (0, 0)
+    return (max(0, (outer.right - outer.left) - inner.right), max(0, (outer.bottom - outer.top) - inner.bottom))
+
+
+def window_scale(title: str) -> float | None:
+    """DPI scale of the monitor the window is on (Windows 10 1607+), or None when unknown."""
+    user32, hwnd = _user32(), find(title)
+    if not hwnd:
+        return None
+    try:
+        dpi = user32.GetDpiForWindow(hwnd)
+    except (OSError, AttributeError):
+        return None
+    return dpi / 96 if dpi else None
+
+
 def is_maximized(title: str) -> bool:
     user32, hwnd = _user32(), find(title)
     try:

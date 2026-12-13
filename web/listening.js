@@ -63,7 +63,7 @@ function renderFavorites(){renderSongCollection('favorites','Favorites','The son
 function renderAlbumsPage(){
  $('#crumb').textContent='Albums';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view==='albums'));
  const artists=new Set(albums.map(a=>a.AlbumArtist).filter(Boolean)).size;
- $('#main').innerHTML=pageHero({title:'Albums',lead:'Every record in your collection, newest additions first.',meta:[`${albums.length.toLocaleString()} ${albums.length===1?'album':'albums'}`,artists?`${artists.toLocaleString()} ${artists===1?'artist':'artists'}`:'',!auth?'Sample library':'']})+pageBody(`<div class="cards">${albums.map(card).join('')||'<p class="empty">No albums found.</p>'}</div>`);
+ $('#main').innerHTML=pageHero({title:'Albums',lead:'Every record in your collection, newest additions first.',meta:[`${albums.length.toLocaleString()} ${albums.length===1?'album':'albums'}`,artists?`${artists.toLocaleString()} ${artists===1?'artist':'artists'}`:'',!auth?'Sample library':'']})+pageBody(tileToolbar('albums',albums.length)+`<div class="cards tile-grid" ${tileGridAttrs('albums')}>${albums.map(card).join('')||'<p class="empty">No albums found.</p>'}</div>`);
 }
 document.addEventListener('click',e=>{if(!e.target.closest('#shuffleAllSongs')||!currentList.length||needConnection())return;if(!shuffle)$('#shuffle').click();start(currentList,Math.floor(Math.random()*currentList.length))});
 

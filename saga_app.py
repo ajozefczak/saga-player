@@ -8,12 +8,13 @@ import threading
 import time
 import webbrowser
 
-from saga import config, runtime, screens, server, winframe, winpos
+from saga import config, instance, runtime, screens, server, winframe, winpos
 from saga.paths import WEB_DIR, data_dir
 
 TITLE = "Saga"
 MINI_TITLE = "Saga Mini"
-MINI_SIZE = (380, 136)
+MINI_SIZE = (380, 140)  # logical pixels of the client area; mini.html adapts if Windows gives less
+MINI_MAX_HEIGHT = 240  # logical pixels; the most fit_mini grows the mini player to
 SCREEN_POLL_SECONDS = 2.0
 SAVE_DELAY_SECONDS = 1.0
 log = logging.getLogger("saga.app")
@@ -32,6 +33,8 @@ class Shell:
         self._mini_placed = False
         self._save_timers: dict[str, threading.Timer] = {}
         self._screens_seen: tuple = ()
+        self.mini_visible = False
+        self._mini_height = MINI_SIZE[1]
 
     # ---- player remote -------------------------------------------------------------------
     def _js(self, code: str):
@@ -53,6 +56,7 @@ class Shell:
     def show_main(self) -> None:
         if self._mini:
             self.remember_mini()
+            self.mini_visible = False
             self._mini.hide()
         self.keep_on_screen(TITLE)
         self._main.show()
@@ -61,29 +65,58 @@ class Shell:
 
     def show_mini(self) -> None:
         self._place_mini()
+        self.mini_visible = True
         self._mini.show()
         self._main.hide()
         self._mini_placed = True
         self.keep_on_screen(MINI_TITLE)
         winframe.round_corners(MINI_TITLE)
+        threading.Thread(target=self._wake_mini, name="saga-wake-mini", daemon=True).start()
         self._notify_tray_once()
 
     def _place_mini(self) -> None:
-        """Saved spot if it is still on a screen, otherwise the bottom-right corner of the primary screen."""
+        """Saved spot if it is still on a screen, otherwise the bottom-right corner of the primary screen.
+
+        The size is set every time: pywebview sizes a window before it drops the frame, so the mini
+        player could come up shorter than MINI_SIZE and cut off its controls. Keeping the window's own
+        (possibly short) size, as 2.2-2.4 did, also saved that short size for the next start.
+        """
         areas = winpos.work_areas()
         if not areas:
             try:  # non-Windows fallback through pywebview
                 import webview
                 screen = webview.screens[0]
-                self._mini.move(screen.width - MINI_SIZE[0] - 24, screen.height - MINI_SIZE[1] - 72)
+                self._mini.resize(*MINI_SIZE)
+                self._mini.move(screen.x + screen.width - MINI_SIZE[0] - 24, screen.y + screen.height - MINI_SIZE[1] - 72)
             except Exception:
                 pass
             return
-        current = winpos.window_rect(MINI_TITLE)
-        size = (screens.width(current), screens.height(current)) if current else MINI_SIZE
+        size = mini_window_size(winpos.window_scale(MINI_TITLE) or winpos.scale_factor(), winpos.frame_extra(MINI_TITLE), self._mini_height)
         saved = screens.from_saved(config.load()["mini"].get("rect"))
         target = screens.fit(screens.same_size(saved, size), areas) if saved else screens.corner(size, areas[0], (24, 24))
-        winpos.move(MINI_TITLE, target)
+        winpos.move(MINI_TITLE, target, resize=True)
+
+    def fit_mini(self, height) -> None:
+        try:
+            wanted = int(height)
+        except (TypeError, ValueError):
+            return
+        wanted = max(MINI_SIZE[1], min(MINI_MAX_HEIGHT, wanted))
+        if wanted <= self._mini_height:
+            return
+        log.info("mini player content needs %s px, growing from %s", wanted, self._mini_height)
+        self._mini_height = wanted
+        rect = winpos.window_rect(MINI_TITLE)
+        if not rect:
+            try:
+                self._mini.resize(MINI_SIZE[0], wanted)
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        size = mini_window_size(winpos.window_scale(MINI_TITLE) or winpos.scale_factor(), winpos.frame_extra(MINI_TITLE), wanted)
+        target = (rect[0], rect[3] - size[1], rect[0] + size[0], rect[3])  # grow upwards: it usually sits in the bottom corner
+        areas = winpos.work_areas()
+        winpos.move(MINI_TITLE, screens.clamp_into(target, screens.best_area(target, areas)) if areas else target, resize=True)
 
     def keep_on_screen(self, title: str) -> None:
         """Bring a window back onto a connected screen when its title bar cannot be reached."""
@@ -145,8 +178,18 @@ class Shell:
         if self._mini_placed:
             self._save_soon("mini", self.remember_mini)
 
+    def _wake_mini(self) -> None:
+        try:  # evaluate_js waits for the page; keep that off the caller's thread
+            self._mini.evaluate_js("window.sagaMiniWake&&sagaMiniWake()")
+        except Exception:  # noqa: BLE001
+            pass
+
     def hide_all(self) -> None:
+        if not self._tray:  # without a tray icon a hidden Saga could never be reached again
+            self.show_main()
+            return
         self.remember_mini()
+        self.mini_visible = False
         self._mini.hide()
         self._main.hide()
         self._notify_tray_once()
@@ -163,14 +206,27 @@ class Shell:
                 pass
 
     def on_main_closing(self):
-        self.remember_main()
+        try:
+            self.remember_main()
+        except Exception as exc:  # noqa: BLE001 - never block closing on a settings write
+            log.warning("could not save window position: %s", exc)
         if self._quitting or not self._tray:
             self.remember_mini()
+            # pywebview only exits once every window is gone: take the hidden mini player down too,
+            # otherwise an invisible Saga keeps running.
+            self._quitting = True
             if self._tray:
                 self._tray.stop()
+            threading.Thread(target=self._destroy_mini, name="saga-close-mini", daemon=True).start()
             return True
         self.hide_all()
         return False  # keep playing in the tray
+
+    def _destroy_mini(self) -> None:
+        try:
+            self._mini.destroy()
+        except Exception:  # noqa: BLE001 - already gone
+            pass
 
     def _notify_tray_once(self) -> None:
         if self._tray and not self._told_about_tray:
@@ -244,6 +300,8 @@ class MiniBridge:
         self._shell = shell
 
     def state(self) -> str:
+        if not self._shell.mini_visible:  # hidden: don't wake the main window's page every poll
+            return '{"hidden":true}'
         return self._shell.remote_state()
 
     def command(self, name: str, value=None) -> str:
@@ -254,6 +312,15 @@ class MiniBridge:
 
     def hide(self) -> None:
         self._shell.hide_all()
+
+    def fit(self, height) -> None:
+        """mini.html asks for a taller window when its controls would be cut off."""
+        self._shell.fit_mini(height)
+
+
+def mini_window_size(scale: float, frame: tuple[int, int] = (0, 0), height: int | None = None) -> tuple[int, int]:
+    """Physical outer size that gives the mini player a MINI_SIZE client area (or a taller one) at this DPI scale."""
+    return (round(MINI_SIZE[0] * scale) + frame[0], round((height or MINI_SIZE[1]) * scale) + frame[1])
 
 
 def initial_positions(settings: dict) -> dict[str, tuple[int | None, int | None]]:
@@ -280,6 +347,19 @@ def initial_positions(settings: dict) -> dict[str, tuple[int | None, int | None]
 
 def main() -> int:
     runtime.prepare()
+    guard = instance.SingleInstance()
+    if not guard.first:
+        if instance.activate_running():
+            log.info("Saga is already running: showed the existing window")
+            return 0
+        log.warning("another Saga holds the instance lock but did not answer; starting anyway")
+    try:
+        return _run(guard)
+    finally:
+        guard.release()
+
+
+def _run(guard: instance.SingleInstance) -> int:
     httpd = server.create_server(desktop=True)
     server.serve_in_thread(httpd)
     url = f"http://127.0.0.1:{httpd.server_port}/"
@@ -316,6 +396,8 @@ def main() -> int:
     shell._mini.events.moved += shell.on_mini_moved
     shell._mini.events.closing += lambda: shell._quitting  # the mini player only hides
     threading.Thread(target=shell.watch_screens, name="saga-screens", daemon=True).start()
+    httpd.saga_handler.on_show = shell.show_main
+    guard.publish(httpd.server_port, httpd.saga_token)
     shell.start_tray()
     webview.start(private_mode=False, storage_path=str(data_dir() / "webview"))
     shell.quit()
