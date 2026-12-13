@@ -171,16 +171,18 @@ async function openArtist(id,name){
   const request=++artistRequest,session=auth;
   dialog.close();setPlayerExpanded(false);view='artist';$('#search').value='';artistPage=null;render();
   const matches=s=>(s.ArtistItems||[]).some(a=>id&&a.Id===id)||(s.AlbumArtists||[]).some(a=>id&&a.Id===id)||(s.Artists||[]).includes(name)||s.AlbumArtist===name;
-  let item={Name:name,Id:id,demo:!auth},records=albums.filter(matches),items=songs.filter(matches),error='';
+  let logo=null,item={Name:name,Id:id,demo:!auth},records=albums.filter(matches),items=songs.filter(matches),error='';
   if(auth)try{
     item=await api(id?'/Users/'+auth.user+'/Items/'+encodeURIComponent(id):'/Artists/'+encodeURIComponent(name),{query:{UserId:auth.user}});
+    if(request!==artistRequest||auth!==session||view!=='artist')return;
+    logo=loadArtistLogo(item);
     [records,items]=await Promise.all([allItems({IncludeItemTypes:'MusicAlbum',ArtistIds:item.Id,SortBy:'ProductionYear,SortName',SortOrder:'Descending'}),allItems({IncludeItemTypes:'Audio',ArtistIds:item.Id,SortBy:'Album,IndexNumber'})]);
   }catch(e){error='Artist details could not be loaded. Showing matching items from your library. '+e.message}
   if(request!==artistRequest||auth!==session||view!=='artist')return;
   // Keep album cards resolvable by the existing album navigation.
   for(const album of records)if(!albums.some(a=>a.Id===album.Id))albums.push(album);
   for(const song of items)if(!songs.some(s=>s.Id===song.Id))songs.push(song);
-  artistPage={item,records,tracks:items,error,allSongs:false,newestFirst:false};render();
+  artistPage={item,logo,records,tracks:items,error,allSongs:false,newestFirst:false};render();
 }
 async function savePlaylistDescription(id,description){
   const item=await api('/Users/'+auth.user+'/Items/'+encodeURIComponent(id));
@@ -235,18 +237,37 @@ function artistBanner(item){
   const source=endpoint('/Items/'+encodeURIComponent(item.Id)+'/Images/'+(backdrop?'Backdrop/0':'Primary'),{maxWidth:1920,quality:90,tag:backdrop||primary,api_key:auth.token});
   return `<img class="artist-banner-image ${backdrop?'':'portrait-source'}" src="${esc(source)}" alt="${esc(item.Name)}" fetchpriority="high">`;
 }
-function showArtistLogo(item,heading){
+// Start the logo alongside the discography and reuse it across page redraws.
+function loadArtistLogo(item){
   const tag=item.ImageTags?.Logo;
-  if(!auth||item.demo||!item.Id||!tag||!heading)return;
-  // Keep the readable heading until Jellyfin has delivered a usable image.
-  const logo=new Image();
-  logo.className='artist-logo';
-  logo.alt=item.Name;
-  logo.onload=()=>{
-    if(heading.isConnected&&logo.naturalWidth)heading.replaceChildren(logo);
-  };
-  logo.src=endpoint('/Items/'+encodeURIComponent(item.Id)+'/Images/Logo',{
-    maxWidth:1400,tag,api_key:auth.token
+  if(!auth||item.demo||!item.Id||!tag)return null;
+  return new Promise(resolve=>{
+    const logo=new Image();
+    logo.className='artist-logo';
+    logo.alt=item.Name;
+    const finish=image=>{
+      clearTimeout(timer);
+      logo.onload=logo.onerror=null;
+      resolve(image);
+    };
+    const timer=setTimeout(()=>finish(null),10000);
+    logo.onload=()=>finish(logo.naturalWidth?logo:null);
+    logo.onerror=()=>finish(null);
+    logo.src=endpoint('/Items/'+encodeURIComponent(item.Id)+'/Images/Logo',{
+      maxWidth:1400,tag,api_key:auth.token
+    });
+  });
+}
+function showArtistLogo(page,heading){
+  if(!page.logo||!heading)return;
+  // Reserve the title line without painting a temporary band name.
+  heading.setAttribute('aria-label',page.item.Name);
+  heading.style.minHeight='1.04em';
+  page.logo.then(image=>{
+    if(!heading.isConnected||artistPage!==page)return;
+    heading.style.minHeight='';
+    if(image)heading.replaceChildren(image);
+    else heading.textContent=page.item.Name;
   });
 }
 function discographyCard(record){return `<button class="card" data-album="${esc(record.Id)}">${art(record)}<b>${esc(record.Name)}</b><small>${releaseYear(record)} · Album</small></button>`}
@@ -262,8 +283,8 @@ function renderArtistPage(){
   // One track list owns currentList; artist-wide actions use artistPage.tracks.
   let list=tracks(visible);
   if(!allSongs&&highlights.counted){list=list.replace('<span class="albumcol">ALBUM</span>','<span class="albumcol">YOUR PLAYS</span>');visible.forEach(s=>{list=list.replace(`<span class="albumcol">${esc(s.Album||'—')}</span>`,`<span class="albumcol">${Number(s.UserData.PlayCount).toLocaleString()} plays</span>`)})}
-  $('#main').innerHTML=`<section class="artist-stage ${banner?'has-band-image':'no-band-image'}">${banner}<span class="stage-rune" aria-hidden="true">ᛋ</span><button class="artist-back chip" data-view="artists">← Artists</button><div class="artist-identity"><span class="eyebrow">FROM YOUR JELLYFIN LIBRARY</span><h1>${esc(item.Name)}</h1><p>${records.length} albums <span>·</span> ${items.length} songs <span>·</span> ${totalPlays.toLocaleString()} plays by you</p></div></section><div class="artist-content"><div class="artist-actions"><button class="artist-play primary" id="playArtist" aria-label="Play all songs by ${esc(item.Name)}" ${items.length?'':'disabled'}>▶</button><button class="chip" id="shuffleArtist" ${items.length?'':'disabled'}>⤨ Shuffle artist</button><a class="chip artist-about-link" href="#artistAbout">About the artist ↓</a></div>${error?`<p role="status" class="error">${esc(error)}</p>`:''}<div class="artist-feature-grid"><section class="artist-list"><div class="sectionhead"><h2>${allSongs?'All songs':highlights.title}</h2></div><p class="subtext">${allSongs?'Every track by this artist in your library':highlights.note}</p>${list}${items.length?`<button class="artist-show-all" id="artistShowAll">${allSongs?'Show highlights':'See all '+items.length+' songs'} ${allSongs?'↑':'↓'}</button>`:''}</section><div class="artist-rail"><section><h2>Latest in your library</h2>${latest?`<button class="latest-record" data-album="${esc(latest.Id)}">${art(latest)}<span><b>${esc(latest.Name)}</b><small>${releaseYear(latest)} · Latest dated album</small></span></button>`:'<p class="subtext">Add release dates in Jellyfin to highlight the latest album.</p>'}</section><section class="discovery-panel"><span class="eyebrow">STILL TO DISCOVER</span>${discovery?`<h2>A new chapter awaits.</h2><p>${unplayed.length} songs without a recorded play.</p><button class="discovery-track" id="artistDiscover">${art(discovery)}<span><b>${esc(discovery.Name)}</b><small>${esc(discovery.Album||'Play something new')} · ▶</small></span></button>`:'<h2>You know this collection.</h2><p>No unplayed tracks remain in your Jellyfin history. Revisit a favorite or shuffle the artist.</p>'}</section></div></div><section class="discography"><div class="sectionhead"><div><h2>Discography</h2><p class="subtext">${newestFirst?'Newest to oldest':'Oldest to newest'} · Undated albums appear last</p></div><button class="chip" id="artistReleaseOrder">${newestFirst?'Oldest first ↑':'Newest first ↓'}</button></div><div class="cards artist-albums">${ordered.map(discographyCard).join('')||'<p>No albums in your library yet.</p>'}</div></section><section class="artist-about" id="artistAbout"><span class="eyebrow">BEHIND THE MUSIC</span><h2>About ${esc(item.Name)}</h2><p class="description">${esc(item.Overview||'No biography is available for this artist. Add or refresh the artist metadata in Jellyfin to display it here.')}</p>${item.Genres?.length?`<div class="artist-genres">${item.Genres.map(g=>`<span>${esc(g)}</span>`).join('')}</div>`:''}<p class="subtext">${records.length} albums · ${items.length} songs in your collection</p>${!banner?'<p class="subtext">Add a backdrop image to this artist in Jellyfin to fill the banner.</p>':''}</section></div>`;
-  showArtistLogo(item,$('#main .artist-identity h1'));
+  $('#main').innerHTML=`<section class="artist-stage ${banner?'has-band-image':'no-band-image'}">${banner}<span class="stage-rune" aria-hidden="true">ᛋ</span><button class="artist-back chip" data-view="artists">← Artists</button><div class="artist-identity"><span class="eyebrow">FROM YOUR JELLYFIN LIBRARY</span><h1>${artistPage.logo?'':esc(item.Name)}</h1><p>${records.length} albums <span>·</span> ${items.length} songs <span>·</span> ${totalPlays.toLocaleString()} plays by you</p></div></section><div class="artist-content"><div class="artist-actions"><button class="artist-play primary" id="playArtist" aria-label="Play all songs by ${esc(item.Name)}" ${items.length?'':'disabled'}>▶</button><button class="chip" id="shuffleArtist" ${items.length?'':'disabled'}>⤨ Shuffle artist</button><a class="chip artist-about-link" href="#artistAbout">About the artist ↓</a></div>${error?`<p role="status" class="error">${esc(error)}</p>`:''}<div class="artist-feature-grid"><section class="artist-list"><div class="sectionhead"><h2>${allSongs?'All songs':highlights.title}</h2></div><p class="subtext">${allSongs?'Every track by this artist in your library':highlights.note}</p>${list}${items.length?`<button class="artist-show-all" id="artistShowAll">${allSongs?'Show highlights':'See all '+items.length+' songs'} ${allSongs?'↑':'↓'}</button>`:''}</section><div class="artist-rail"><section><h2>Latest in your library</h2>${latest?`<button class="latest-record" data-album="${esc(latest.Id)}">${art(latest)}<span><b>${esc(latest.Name)}</b><small>${releaseYear(latest)} · Latest dated album</small></span></button>`:'<p class="subtext">Add release dates in Jellyfin to highlight the latest album.</p>'}</section><section class="discovery-panel"><span class="eyebrow">STILL TO DISCOVER</span>${discovery?`<h2>A new chapter awaits.</h2><p>${unplayed.length} songs without a recorded play.</p><button class="discovery-track" id="artistDiscover">${art(discovery)}<span><b>${esc(discovery.Name)}</b><small>${esc(discovery.Album||'Play something new')} · ▶</small></span></button>`:'<h2>You know this collection.</h2><p>No unplayed tracks remain in your Jellyfin history. Revisit a favorite or shuffle the artist.</p>'}</section></div></div><section class="discography"><div class="sectionhead"><div><h2>Discography</h2><p class="subtext">${newestFirst?'Newest to oldest':'Oldest to newest'} · Undated albums appear last</p></div><button class="chip" id="artistReleaseOrder">${newestFirst?'Oldest first ↑':'Newest first ↓'}</button></div><div class="cards artist-albums">${ordered.map(discographyCard).join('')||'<p>No albums in your library yet.</p>'}</div></section><section class="artist-about" id="artistAbout"><span class="eyebrow">BEHIND THE MUSIC</span><h2>About ${esc(item.Name)}</h2><p class="description">${esc(item.Overview||'No biography is available for this artist. Add or refresh the artist metadata in Jellyfin to display it here.')}</p>${item.Genres?.length?`<div class="artist-genres">${item.Genres.map(g=>`<span>${esc(g)}</span>`).join('')}</div>`:''}<p class="subtext">${records.length} albums · ${items.length} songs in your collection</p>${!banner?'<p class="subtext">Add a backdrop image to this artist in Jellyfin to fill the banner.</p>':''}</section></div>`;
+  showArtistLogo(artistPage,$('#main .artist-identity h1'));
   artistPage.discovery=discovery;
 }
 document.addEventListener('click',e=>{
