@@ -230,6 +230,110 @@ function artistHighlights(items){
   if(favorites.length)return {title:'Your favorites',note:'The songs you saved in Jellyfin',items:favorites,counted:false};
   return {title:'Start exploring',note:'No listening history yet. Pick a song to begin.',items:[...items],counted:false};
 }
+// Matching object-position and transform-origin keeps the focal point stable at any zoom.
+function setupArtistCrop(stage,item){
+  const image=stage?.querySelector('.artist-banner-image');
+  if(!image||!auth||!item.Id||item.demo)return;
+  const key='saga-artist-crop-v1:'+JSON.stringify([auth.server,auth.user,item.Id]);
+  const defaults={x:50,y:25,zoom:1};
+  const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+  let saved=defaults, draft, drag=null;
+  try{
+    const v=JSON.parse(localStorage.getItem(key));
+    if(v&&[v.x,v.y,v.zoom].every(Number.isFinite)){
+      saved={x:clamp(v.x,0,100),y:clamp(v.y,0,100),zoom:clamp(v.zoom,1,2)};
+    }
+  }catch{}
+  function paint(crop){
+    const focus=crop.x+'% '+crop.y+'%';
+    image.style.objectPosition=focus;
+    image.style.transformOrigin=focus;
+    image.style.transform='scale('+crop.zoom+')';
+  }
+  paint(saved);
+  function ready(){
+    if(!stage.isConnected||!image.naturalWidth)return;
+    const edit=document.createElement('button');
+    edit.className='chip artist-crop-edit';
+    edit.textContent='✎ Adjust crop';
+    stage.append(edit);
+    edit.onclick=()=>{
+      draft={...saved};
+      edit.hidden=true;
+      const surface=document.createElement('div');
+      surface.className='artist-crop-surface';
+      surface.tabIndex=0;
+      surface.setAttribute('role','group');
+      surface.setAttribute('aria-label','Drag the photo or use arrow keys to move it. Escape cancels.');
+      stage.append(surface);
+      const bar=document.createElement('div');
+      bar.className='artist-crop-bar';
+      bar.innerHTML='<span role="status">Drag photo or use arrow keys</span><label>Zoom <input type="range" min="100" max="200" step="1"><output></output></label><button class="chip" data-reset>Reset</button><button class="chip" data-cancel>Cancel</button><button class="chip" data-save>Save</button>';
+      stage.after(bar);
+      const slider=bar.querySelector('input'),status=bar.querySelector('span');
+      function preview(){
+        paint(draft);
+        slider.value=Math.round(draft.zoom*100);
+        bar.querySelector('output').textContent=slider.value+'%';
+      }
+      function close(){
+        drag=null;
+        paint(saved);
+        surface.remove();
+        bar.remove();
+        edit.hidden=false;
+        edit.focus({preventScroll:true});
+      }
+      function save(){
+        try{
+          if(draft.x===defaults.x&&draft.y===defaults.y&&draft.zoom===1)localStorage.removeItem(key);
+          else localStorage.setItem(key,JSON.stringify(draft));
+        }catch{status.textContent='Cannot save. Check local storage.';return}
+        saved={...draft};
+        close();
+      }
+      function move(origin,dx,dy){
+        const w=image.clientWidth,h=image.clientHeight;
+        const scale=Math.max(w/image.naturalWidth,h/image.naturalHeight)*draft.zoom;
+        const extraX=image.naturalWidth*scale-w,extraY=image.naturalHeight*scale-h;
+        if(extraX>0.5)draft.x=clamp(origin.x-100*dx/extraX,0,100);
+        if(extraY>0.5)draft.y=clamp(origin.y-100*dy/extraY,0,100);
+        preview();
+      }
+      surface.onpointerdown=e=>{
+        if(e.button!==0||drag)return;
+        surface.focus({preventScroll:true});
+        surface.setPointerCapture(e.pointerId);
+        drag={id:e.pointerId,left:e.clientX,top:e.clientY,...draft};
+      };
+      surface.onpointermove=e=>{
+        if(drag?.id===e.pointerId)move(drag,e.clientX-drag.left,e.clientY-drag.top);
+      };
+      surface.onlostpointercapture=surface.onpointercancel=surface.onpointerup=e=>{
+        if(drag?.id===e.pointerId)drag=null;
+      };
+      surface.onkeydown=e=>{
+        const dir={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+        if(dir){
+          e.preventDefault();
+          const step=e.shiftKey?25:5;
+          move(draft,dir[0]*step,dir[1]*step);
+        }
+        if(e.key==='Enter'){e.preventDefault();save()}
+        if(e.key==='Escape'){e.preventDefault();close()}
+      };
+      bar.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close()}};
+      slider.oninput=()=>{draft.zoom=Number(slider.value)/100;preview()};
+      bar.querySelector('[data-reset]').onclick=()=>{draft={...defaults};preview()};
+      bar.querySelector('[data-cancel]').onclick=close;
+      bar.querySelector('[data-save]').onclick=save;
+      preview();
+      surface.focus({preventScroll:true});
+    };
+  }
+  if(image.complete)ready();
+  else image.addEventListener('load',ready,{once:true});
+}
 function artistBanner(item){
   if(!auth||item.demo)return '';
   const backdrop=item.BackdropImageTags?.[0],primary=item.ImageTags?.Primary;
@@ -284,6 +388,7 @@ function renderArtistPage(){
   let list=tracks(visible);
   if(!allSongs&&highlights.counted){list=list.replace('<span class="albumcol">ALBUM</span>','<span class="albumcol">YOUR PLAYS</span>');visible.forEach(s=>{list=list.replace(`<span class="albumcol">${esc(s.Album||'—')}</span>`,`<span class="albumcol">${Number(s.UserData.PlayCount).toLocaleString()} plays</span>`)})}
   $('#main').innerHTML=`<section class="artist-stage ${banner?'has-band-image':'no-band-image'}">${banner}<span class="stage-rune" aria-hidden="true">ᛋ</span><button class="artist-back chip" data-view="artists">← Artists</button><div class="artist-identity"><span class="eyebrow">FROM YOUR JELLYFIN LIBRARY</span><h1>${artistPage.logo?'':esc(item.Name)}</h1><p>${records.length} albums <span>·</span> ${items.length} songs <span>·</span> ${totalPlays.toLocaleString()} plays by you</p></div></section><div class="artist-content"><div class="artist-actions"><button class="artist-play primary" id="playArtist" aria-label="Play all songs by ${esc(item.Name)}" ${items.length?'':'disabled'}>▶</button><button class="chip" id="shuffleArtist" ${items.length?'':'disabled'}>⤨ Shuffle artist</button><a class="chip artist-about-link" href="#artistAbout">About the artist ↓</a></div>${error?`<p role="status" class="error">${esc(error)}</p>`:''}<div class="artist-feature-grid"><section class="artist-list"><div class="sectionhead"><h2>${allSongs?'All songs':highlights.title}</h2></div><p class="subtext">${allSongs?'Every track by this artist in your library':highlights.note}</p>${list}${items.length?`<button class="artist-show-all" id="artistShowAll">${allSongs?'Show highlights':'See all '+items.length+' songs'} ${allSongs?'↑':'↓'}</button>`:''}</section><div class="artist-rail"><section><h2>Latest in your library</h2>${latest?`<button class="latest-record" data-album="${esc(latest.Id)}">${art(latest)}<span><b>${esc(latest.Name)}</b><small>${releaseYear(latest)} · Latest dated album</small></span></button>`:'<p class="subtext">Add release dates in Jellyfin to highlight the latest album.</p>'}</section><section class="discovery-panel"><span class="eyebrow">STILL TO DISCOVER</span>${discovery?`<h2>A new chapter awaits.</h2><p>${unplayed.length} songs without a recorded play.</p><button class="discovery-track" id="artistDiscover">${art(discovery)}<span><b>${esc(discovery.Name)}</b><small>${esc(discovery.Album||'Play something new')} · ▶</small></span></button>`:'<h2>You know this collection.</h2><p>No unplayed tracks remain in your Jellyfin history. Revisit a favorite or shuffle the artist.</p>'}</section></div></div><section class="discography"><div class="sectionhead"><div><h2>Discography</h2><p class="subtext">${newestFirst?'Newest to oldest':'Oldest to newest'} · Undated albums appear last</p></div><button class="chip" id="artistReleaseOrder">${newestFirst?'Oldest first ↑':'Newest first ↓'}</button></div><div class="cards artist-albums">${ordered.map(discographyCard).join('')||'<p>No albums in your library yet.</p>'}</div></section><section class="artist-about" id="artistAbout"><span class="eyebrow">BEHIND THE MUSIC</span><h2>About ${esc(item.Name)}</h2><p class="description">${esc(item.Overview||'No biography is available for this artist. Add or refresh the artist metadata in Jellyfin to display it here.')}</p>${item.Genres?.length?`<div class="artist-genres">${item.Genres.map(g=>`<span>${esc(g)}</span>`).join('')}</div>`:''}<p class="subtext">${records.length} albums · ${items.length} songs in your collection</p>${!banner?'<p class="subtext">Add a backdrop image to this artist in Jellyfin to fill the banner.</p>':''}</section></div>`;
+  setupArtistCrop($('#main .artist-stage'),item);
   showArtistLogo(artistPage,$('#main .artist-identity h1'));
   artistPage.discovery=discovery;
 }
