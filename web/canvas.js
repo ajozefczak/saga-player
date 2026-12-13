@@ -75,11 +75,18 @@
       editor.control.destroy();editor=null;
     }
     const key=current&&auth&&!current.demo?keyOf(current,auth):null;
-    const cover=$('#now > .art');
-    if(active&&(active.key!==key||active.cover!==cover||active.session!==auth))clear();
+    const expanded=player.classList.contains('expanded');
+    const cover=expanded?$('#now > .art'):panel.hidden?null:$('#npExpand');
+    if(active&&(active.key!==key||active.session!==auth))clear();
     const clip=active?.clip||(key&&read(key));
     button.textContent=active?.failed?'Canvas · Retry':clip?'Canvas · Edit':'Canvas';
-    if(!cover||!clip||!player.classList.contains('expanded')||videoOpen){clear();return}
+    if(!cover||!clip||videoOpen){clear();return}
+    // Keep the decoder and playback position across panel renders and expansion.
+    if(active&&active.cover!==cover){
+      active.control.stop();
+      active.cover=cover;
+      cover.append(active.video);
+    }
     if(!active){
       const video=document.createElement('video');
       video.className='canvas-cover';
@@ -195,7 +202,10 @@
   for(const name of ['playing','pause','ended'])listenToSongAudio(name,sync);
   document.addEventListener('visibilitychange',sync);
   dialog.addEventListener('close',sync);
+  const panel=$('#nowPlayingPanel');
   const observer=new MutationObserver(sync);
+  observer.observe(panel,{attributes:true,attributeFilter:['hidden']});
+  observer.observe($('#nowPanelBody'),{childList:true});
   observer.observe(player,{attributes:true,attributeFilter:['class']});
   observer.observe($('#now'),{childList:true});
   observer.observe(dialog,{childList:true});

@@ -79,3 +79,33 @@ test('short sources clamp selection and local files never enter persistent stora
   const cover=$('#now > .art').last;
   cover.onerror();assert(cover.hidden);
 });
+
+test('sidebar follows playback and reuses the loop across redraws and expansion',()=>{
+  const {ctx,$,control,open,refresh,frames}=fixture();
+  const panel=$('#nowPlayingPanel');
+  ctx.player.classList.contains=()=>false;
+  panel.hidden=true;
+  open();control('[data-save-clip]').onclick();
+  assert.equal($('#npExpand').last,undefined);
+  panel.hidden=false;refresh();
+  const v=$('#npExpand').last;
+  v.onloadedmetadata();
+  assert(!v.classList.has('canvas-ready'));
+  v.onseeked();assert(v.classList.has('canvas-ready')&&v.muted);
+  v.currentTime+=.3;
+  const position=v.currentTime;
+  const replacement=$('new artwork');
+  ctx.$=s=>s==='#npExpand'?replacement:$(s);
+  refresh();assert.equal(replacement.last,v);
+  ctx.player.classList.contains=()=>true;panel.hidden=true;refresh();
+  assert.equal($('#now > .art').last,v);
+  assert.equal(v.currentTime,position);assert.equal(frames.size,1);
+  ctx.player.classList.contains=()=>false;panel.hidden=false;refresh();
+  panel.hidden=true;refresh();assert(!v.isConnected);assert.equal(frames.size,0);
+  panel.hidden=false;refresh();
+  const retry=replacement.last;
+  retry.onloadedmetadata();retry.onplaying();retry.onerror();
+  assert(retry.hidden);assert.equal(frames.size,0);
+  ctx.current={Id:'no-canvas'};refresh();
+  assert(!retry.isConnected);assert.equal(replacement.last,retry);
+});
