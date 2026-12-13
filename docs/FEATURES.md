@@ -113,3 +113,9 @@ The navigation is grouped into Listen, Your music, Explore and Tools. Listen →
 Place a sleeve on the turntable to play its full album in disc/track order. This replaces the current album's remaining tracks while keeping upcoming crate records. Add to crate appends the album to the real session queue. The crate groups contiguous upcoming tracks by album, excluding the remaining tracks of the album currently on the turntable. Move, remove or start queued records using its controls; changes are reflected in Play queue. The crate itself is not a separately saved playlist.
 
 Playback uses the existing player, EQ and Jellyfin reporting. The vinyl spins only during song playback; reduced-motion preferences disable animation. Every drag action also has a button, and sample sleeves can be explored before connecting. This first version focuses on shelves, sleeves, a turntable and queue; it does not add room decoration or a separate 3D navigation system.
+
+## Canvas — silent video loops
+
+Expand Now Playing and select **Canvas**. Use the linked music video or choose another Jellyfin video or local file. While watching a music video, **Create Canvas** starts the selection at the current video position. Adjust Start (including 0.1-second steps) and Length (1–8 seconds), preview the square crop, then choose **Save Canvas**. Reopen Canvas to edit or remove the loop. Closing without saving discards changes.
+
+The loop replaces the expanded cover while the song plays, pauses with the song, and yields to the full music video. The original cover remains available if the clip cannot load. Canvas never changes the linked video or its sync offset. Jellyfin selections are saved per account and song on this device. Local files work for the current session only. Saga streams the selected source without creating a separate video file.
