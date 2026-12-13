@@ -102,7 +102,9 @@ function setPlayerExpanded(expanded){
   expandPlayer.setAttribute('aria-expanded',String(expanded));
   expandPlayer.setAttribute('aria-label',expanded?'Collapse Now Playing':'Expand Now Playing');
   expandPlayer.title=expanded?'Collapse Now Playing (Escape)':'Expand Now Playing';
-  expandPlayer.textContent=expanded?'⌄':'⤢';
+  expandPlayer.innerHTML=expanded
+    ? '<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" style="position:absolute;inset:0;margin:auto;pointer-events:none" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5 12 15.5 19 8.5"/></svg>'
+    : '⤢';
   if(expanded){player.setAttribute('role','dialog');player.setAttribute('aria-modal','true');}
   else{player.removeAttribute('role');player.removeAttribute('aria-modal');}
   expandPlayer.focus();
