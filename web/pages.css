@@ -175,3 +175,43 @@ dialog .canvas-editor input[type=range]{accent-color:var(--green);background:non
   .np-track-heading h2{font-size:18px;margin-bottom:2px}
   .np-artists{line-height:1.45}
 }
+
+/* Sanctuary */
+.sanctuary{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+.san-top,.san-option,.san-actions{display:flex;align-items:center;gap:10px}
+.san-top{justify-content:space-between}
+.san-top h1{margin:0 0 4px;font-size:clamp(28px,4vw,42px)}
+.sanctuary small,.san-editor p{color:var(--muted);font-size:12px}
+.sanctuary #heroPlay{justify-self:start}
+.sanctuary .sectionhead{margin:0 0 14px;gap:8px}
+.san-daily{position:relative;display:flex;align-items:center;gap:clamp(22px,6cqw,76px);padding:clamp(16px,3cqw,32px);border:1px solid var(--line);border-radius:16px;text-align:left;background:radial-gradient(ellipse at 12% 100%,color-mix(in srgb,var(--green) 18%,transparent),transparent 65%),var(--panel);overflow:hidden}
+.san-disc{flex:none;position:relative;width:clamp(90px,18cqw,174px);margin-right:clamp(26px,6cqw,64px)}
+.san-disc:before{content:'';position:absolute;inset:2%;border-radius:50%;background:repeating-radial-gradient(circle,#111 0 2px,#242424 3px,#101010 4px);box-shadow:0 5px 16px #0005;transform:translateX(34%);transition:transform .35s}
+.san-daily:hover .san-disc:before{transform:translateX(44%)}
+.san-disc .art{box-shadow:0 8px 20px #0005}
+.san-note{display:grid;min-width:0;gap:6px;color:var(--muted);font-size:14px}
+.san-note strong{color:var(--text);font:800 clamp(20px,3.8cqw,40px)/1.14 Manrope,sans-serif;letter-spacing:-.03em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;overflow:hidden}
+.san-note b,.san-kicker{color:var(--green)}
+.san-kicker{font-size:10px;letter-spacing:.18em;font-weight:800;margin-bottom:6px}
+.san-note b{font-size:12px;margin-top:12px}
+.san-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.san-grid button{display:flex;align-items:center;gap:12px;background:var(--panel);text-align:left;padding:0 14px 0 0;border-radius:8px;overflow:hidden}
+.san-grid button:hover{background:color-mix(in srgb,var(--panel),var(--green) 12%)}
+.san-grid .art{width:62px;flex:none}
+.san-grid .symbol{font-size:28px}
+.san-grid .artlabel{display:none}
+.san-grid button>span{display:grid;min-width:0;gap:4px;font-size:13px}
+.san-grid i{margin-left:auto;color:var(--green);font-style:normal;font-size:12px}
+.san-grid b,.sanctuary small,.san-note>span:not(.san-kicker){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.san-rail{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(134px,16cqw,195px);gap:16px;overflow-x:auto;scrollbar-width:thin;padding:4px 4px 12px;scroll-snap-type:x proximity}
+.san-rail .card{scroll-snap-align:start}
+.san-editor h2{margin:0}
+.san-option{border-bottom:1px solid var(--line);padding:8px 0}
+.san-option label{display:flex;align-items:center;gap:10px;flex:1;margin:0;font-size:14px;color:var(--text)}
+.san-option input{width:17px;height:17px;margin:0;accent-color:var(--green)}
+.san-option button{font-size:18px;width:32px;height:32px;border-radius:50%;background:var(--panel)}
+.san-option button:disabled{opacity:.3}
+.san-actions{margin-top:22px;flex-wrap:wrap}
+#sanReset{margin-right:auto;font-size:12px;color:var(--muted)}
+@container (max-width:760px){.san-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sanctuary .track{grid-template-columns:22px minmax(0,1fr) 68px;gap:8px}.sanctuary .albumcol,.sanctuary .durcol{display:none}}
+@container (max-width:480px){.san-grid{grid-template-columns:minmax(0,1fr)}.san-kicker{letter-spacing:.06em}.san-note b{margin-top:4px}.san-daily{gap:12px}}

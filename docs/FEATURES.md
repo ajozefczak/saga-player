@@ -119,3 +119,9 @@ Playback uses the existing player, EQ and Jellyfin reporting. The vinyl spins on
 Expand Now Playing and select **Canvas**. Use the linked music video or choose another Jellyfin video or local file. While watching a music video, **Create Canvas** starts the selection at the current video position. Adjust Start (including 0.1-second steps) and Length (1–8 seconds), preview the square crop, then choose **Save Canvas**. Reopen Canvas to edit or remove the loop. Closing without saving discards changes.
 
 The loop replaces the cover in both expanded Now Playing and the right sidebar. The sidebar uses a dimmed portrait crop with track details over the video. The loop pauses with the song, and yields to the full music video. The original cover remains available if the clip cannot load. Canvas never changes the linked video or its sync offset. Jellyfin selections are saved per account and song on this device. Local files work for the current session only. Saga streams the selected source without creating a separate video file.
+
+## Sanctuary
+
+Select **Customize** on the home page to show, hide or reorder Record of the day, Recently played, Recently added albums, Your playlists, Favorite songs, Album shelf and From your library. Save applies the layout on this device for the current Jellyfin server and user. Sample mode uses a separate layout. Restore defaults takes effect after Save. Empty sections are skipped.
+
+The daily record rotates at local midnight on the next visit. Recently played combines Jellyfin play dates and qualified Listening journal entries. Playing a song starts a queue from its section.

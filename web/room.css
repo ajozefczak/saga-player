@@ -89,16 +89,16 @@ body.room-dragging .lr-drop-hint{opacity:1}
 .lr-shelf-head{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 .lr-shelf-head h2{font:700 16px Manrope,sans-serif;margin:0}
 .lr-shelf-head>span{color:var(--muted);font-size:12px;margin-right:auto}
-.lr-records{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x proximity;padding:14px 6px 12px;scrollbar-width:thin;perspective:1200px}
-.lr-record{flex:0 0 148px;scroll-snap-align:start;text-align:left;padding:0;transition:transform .35s cubic-bezier(.2,.8,.2,1),filter .3s}
-.lr-record-cover{display:block;position:relative;border-radius:4px;overflow:hidden;box-shadow:0 14px 26px -8px #000c;transform:rotateY(14deg);transform-origin:left center;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
-.lr-record-cover>.art{border-radius:0}
+.lr-records{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x proximity;padding:14px 6px 12px;scrollbar-width:thin;align-items:flex-start}
+.lr-record{flex:0 0 148px;min-width:0;scroll-snap-align:start;text-align:left;padding:0;transition:transform .35s cubic-bezier(.2,.8,.2,1),filter .3s}
+.lr-record-cover{display:block;width:100%;aspect-ratio:1;position:relative;border-radius:4px;overflow:hidden;box-shadow:0 14px 26px -8px #000c;transition:box-shadow .3s}
+.lr-record-cover>.art{width:100%;height:100%;border-radius:0}
 .lr-record-text{display:block;margin-top:10px}
 .lr-record b,.lr-record small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lr-record b{font-size:12px}
 .lr-record small{font-size:11px;color:var(--muted)}
-.lr-record:hover .lr-record-cover,.lr-record:focus-visible .lr-record-cover{transform:rotateY(0) translateY(-8px)}
-.lr-record.selected .lr-record-cover{transform:translateY(-12px);box-shadow:0 22px 34px -10px #000,0 0 0 2px var(--green)}
+.lr-record:hover .lr-record-cover,.lr-record:focus-visible .lr-record-cover{box-shadow:0 0 0 2px var(--muted)}
+.lr-record.selected .lr-record-cover{box-shadow:0 22px 34px -10px #000,0 0 0 2px var(--green)}
 .lr-records:hover .lr-record:not(:hover):not(.selected){filter:brightness(.75)}
 
 /* ---- Crate ------------------------------------------------------------------------------- */

@@ -48,11 +48,129 @@ function card(item){return `<button class="card" data-album="${esc(item.Id)}">${
 function time(n){n=Number.isFinite(n)?Math.max(0,n):0;return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')}
 // Long lists render in chunks: thousands of rows (each with artwork) in one innerHTML froze the UI.
 const TRACK_CHUNK=300;
-function trackRow(s,i){return `<div class="track"><button data-track="${i}" aria-label="Play ${esc(s.Name)}">${i+1}</button><div class="title">${art(s)}<div><button class="track-name" data-track="${i}">${esc(s.Name)}</button><small>${artistLinks(s)||'Unknown artist'}</small></div></div><span class="albumcol">${esc(s.Album||'—')}</span><span class="durcol">${time((s.RunTimeTicks||0)/1e7)}</span><div class="actions"><button data-fav="${i}" class="${s.UserData?.IsFavorite?'liked':''}" aria-label="Toggle favorite">${s.UserData?.IsFavorite?'♥':'♡'}</button><button data-menu="${i}" aria-label="Song options">⋯</button></div></div>`}
+function trackRow(s,i,options){
+  const play=options?.section?`data-san-play="${options.section}" data-at="${i}"`:`data-track="${i}"`;
+  const actionIndex=i+(options?.offset||0);
+  return `<div class="track"><button ${play} aria-label="Play ${esc(s.Name)}">${i+1}</button><div class="title">${art(s)}<div><button class="track-name" ${play}>${esc(s.Name)}</button><small>${artistLinks(s)||'Unknown artist'}</small></div></div><span class="albumcol">${esc(s.Album||'—')}</span><span class="durcol">${time((s.RunTimeTicks||0)/1e7)}</span><div class="actions"><button data-fav="${actionIndex}" class="${s.UserData?.IsFavorite?'liked':''}" aria-label="Toggle favorite">${s.UserData?.IsFavorite?'♥':'♡'}</button><button data-menu="${actionIndex}" aria-label="Song options">⋯</button></div></div>`}
 function moreTracksButton(from,total){return from<total?`<button class="chip more-tracks" data-more-tracks="${from}">Show more songs (${Math.min(TRACK_CHUNK,total-from)} of ${total-from} remaining)</button>`:''}
-function tracks(items){currentList=items;return items.length?`<div class="tablehead"><span>#</span><span>TITLE</span><span class="albumcol">ALBUM</span><span class="durcol">TIME</span><span></span></div>${items.slice(0,TRACK_CHUNK).map(trackRow).join('')}${moreTracksButton(TRACK_CHUNK,items.length)}`:'<div class="empty">No songs here yet.</div>'}
+function tracks(items){currentList=items;return items.length?`<div class="tablehead"><span>#</span><span>TITLE</span><span class="albumcol">ALBUM</span><span class="durcol">TIME</span><span></span></div>${items.slice(0,TRACK_CHUNK).map((song,i)=>trackRow(song,i)).join('')}${moreTracksButton(TRACK_CHUNK,items.length)}`:'<div class="empty">No songs here yet.</div>'}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-more-tracks]');if(!b)return;const from=+b.dataset.moreTracks,to=Math.min(from+TRACK_CHUNK,currentList.length);b.insertAdjacentHTML('beforebegin',currentList.slice(from,to).map((s,k)=>trackRow(s,from+k)).join(''));b.outerHTML=moreTracksButton(to,currentList.length)});
-function renderBase(){let q=$('#search').value.trim().toLowerCase();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#crumb').textContent=({home:'Sanctuary',songs:'All songs',albums:'Albums',favorites:'Favorites',queue:'Play queue',playlist:activePlaylist?.Name,album:render.album?.Name})[view]||'Library';if(q){$('#main').innerHTML=`<h1>Search your realm</h1><p class="subtext">Results for “${esc($('#search').value)}”</p>${tracks(songs.filter(s=>(s.Name+' '+s.Artists?.join(' ')+' '+s.Album).toLowerCase().includes(q)))}`;return}if(view==='home'){$('#main').innerHTML=`<div class="greeting"><div><div class="eyebrow">ᛋ &nbsp; THE SOUND OF YOUR WORLD</div><h1>Welcome to your sanctuary.</h1><p>Old favorites. New discoveries. Your story, in sound.</p></div><span class="edition">EST. IN THE NINE REALMS</span></div>${!auth?`<section class="hero home-hero" aria-label="Welcome to Saga"><div class="home-emblem"><div class="emblem-ring" aria-hidden="true"></div><img src="assets/saga-logo.png" alt="Saga — a Norse-inspired S intertwined with a lyre" width="1280" height="1280"><span aria-hidden="true">ᛋ &nbsp; ᚨ &nbsp; ᚷ &nbsp; ᚨ</span></div><div class="copy"><span class="eyebrow">${auth?'FROM YOUR COLLECTION':'ENTER THE WORLD OF SAGA'}</span><div class="hero-wordmark">SAGA</div><h2>Your music.<br>Your story.</h2><p>${auth?'Your library. Your rhythm. An adventure waiting to begin.':'A Norse-inspired sanctuary for your music. Connect Jellyfin and let your next saga begin.'}</p><button class="primary" id="heroPlay">${auth?'▶ &nbsp; Play your collection':'＋ &nbsp; Connect your server'}</button> &nbsp; ${!auth?'<span class="badge">SAMPLE LIBRARY</span>':''}<button class="home-browse" data-view="albums">Explore ${auth?'your':'the sample'} library ↗</button></div></section>`:''}<div class="sectionhead"><h2>${auth?'Recently added albums':'Sounds of the north'}</h2><button data-view="albums">View all ↗</button></div><div class="cards">${albums.slice(0,5).map(card).join('')||'<p>No albums found.</p>'}</div><div class="sectionhead"><h2>${auth?'From your library':'Songs for the journey'}</h2><button data-view="songs">Explore songs ↗</button></div>${tracks(songs.slice(0,5))}`;}else if(view==='albums'){$('#main').innerHTML=`<h1>Albums</h1><p class="subtext">${albums.length} stories in sound${!auth?' · Sample library':''}</p><div class="cards">${albums.map(card).join('')}</div>`}else{let list=view==='favorites'?songs.filter(s=>s.UserData?.IsFavorite):view==='queue'?queue:view==='playlist'?render.playlistItems||[]:view==='album'?songs.filter(s=>s.AlbumId===render.album.Id||s.demo&&s.Album===render.album.Name):songs;$('#main').innerHTML=`<div class="pageheading"><h1>${esc($('#crumb').textContent)}</h1>${view==='playlist'?'<button class="chip" id="rename">Edit playlist</button>':''}</div><p class="subtext">${list.length} songs${!auth?' · Sample library':''}</p><div class="chips"><button class="primary" id="playAll">▶ &nbsp; Play all</button>${view==='playlist'?'<button class="chip" id="addSongs">＋ Add songs</button>':''}</div>${tracks(list)}`}}
+// Sanctuary: store only section IDs, scoped to this server and listener.
+function sanctuarySections(){
+  return [
+    ['daily','Record of the day','albums'],
+    ['recent','Recently played','journal'],
+    ['new','Recently added albums','albums'],
+    ['lists','Your playlists','playlists'],
+    ['favorites','Favorite songs','favorites'],
+    ['pins','Album shelf','shelf'],
+    ['songs','From your library','songs']
+  ];
+}
+function sanctuaryKey(){
+  return 'saga-home-v1:'+JSON.stringify(auth?[auth.server,auth.user]:['sample']);
+}
+function sanctuaryLayout(reset=false){
+  const ids=sanctuarySections().map(row=>row[0]);
+  let saved;
+  if(!reset)try{saved=JSON.parse(localStorage.getItem(sanctuaryKey()))}catch{}
+  const order=Array.isArray(saved?.order)?saved.order.filter(id=>ids.includes(id)):[];
+  const hidden=Array.isArray(saved?.hidden)?ids.filter(id=>saved.hidden.includes(id)):['pins'];
+  return {order:[...new Set([...order,...ids])],hidden};
+}
+function customizeSanctuary(){
+  const key=sanctuaryKey(),names=new Map(sanctuarySections());
+  let draft=sanctuaryLayout();
+  modal(`<div class="san-editor"><h2>Customize Sanctuary</h2><p>Choose sections and arrange them from top to bottom. Empty sections stay hidden.</p>
+    <div id="sanRows"></div><div class="san-actions"><button id="sanReset">Restore defaults</button>
+    <button class="chip" id="sanCancel">Cancel</button><button class="primary" id="sanSave">Save</button></div></div>`);
+  const rows=$('#sanRows');
+  function draw(){
+    rows.innerHTML=draft.order.map((id,i)=>`<div class="san-option">
+      <label><input type="checkbox" value="${id}" ${draft.hidden.includes(id)?'':'checked'}>${names.get(id)}</label>
+      <button data-step="-1" aria-label="Move ${names.get(id)} up" ${i?'':'disabled'}>↑</button>
+      <button data-step="1" aria-label="Move ${names.get(id)} down" ${i===draft.order.length-1?'disabled':''}>↓</button></div>`).join('');
+  }
+  draw();
+  rows.onchange=()=>{draft.hidden=Array.from(rows.querySelectorAll('input:not(:checked)'),box=>box.value)};
+  rows.onclick=e=>{
+    const button=e.target.closest('[data-step]');if(!button||button.disabled)return;
+    const i=Array.from(rows.children).indexOf(button.parentElement),j=i+Number(button.dataset.step);
+    [draft.order[i],draft.order[j]]=[draft.order[j],draft.order[i]];
+    draw();
+    const row=rows.children[j];
+    (row.querySelector('[data-step="'+button.dataset.step+'"]:enabled')||row.querySelector('input')).focus();
+  };
+  $('#sanReset').onclick=()=>{draft=sanctuaryLayout(true);draw()};
+  $('#sanCancel').onclick=()=>dialog.close();
+  $('#sanSave').onclick=()=>{
+    if(key!==sanctuaryKey())return dialog.close();
+    try{localStorage.setItem(key,JSON.stringify(draft))}catch{return toast('Could not save your Sanctuary layout.')}
+    dialog.close();render();
+  };
+}
+function sanctuaryRecent(){
+  const last=new Map();
+  if(typeof readJournal==='function'){
+    for(const entry of readJournal())if(entry.qualified)last.set(entry.songId,Math.max(last.get(entry.songId)||0,entry.updated||entry.started));
+  }
+  return songs.map(song=>({song,at:Math.max(last.get(song.Id)||0,Date.parse(song.UserData?.LastPlayedDate)||0)}))
+    .filter(x=>x.at).sort((a,b)=>b.at-a.at).slice(0,6).map(x=>x.song);
+}
+function renderSanctuary(){
+  const layout=sanctuaryLayout(),sections=sanctuarySections(),main=$('#main');
+  const blocks=new Map();
+  currentList=[];
+  const now=new Date(),day=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000;
+  const rail=items=>items.length?`<div class="san-rail">${items.slice(0,12).map(card).join('')}</div>`:'';
+  function block(id){
+    if(id==='daily'&&albums.length){
+      const album=albums[day%albums.length];
+      return `<button class="san-daily" data-album="${esc(album.Id)}">
+        <span class="san-disc">${art(album)}</span>
+        <span class="san-note"><span class="san-kicker">RECORD OF THE DAY</span>
+        <strong>${esc(album.Name)}</strong><span>${esc(album.AlbumArtist||'Album')}${album.ProductionYear?' · '+esc(album.ProductionYear):''}</span>
+        <b>Open album ↗</b></span></button>`;
+    }
+    if(id==='new')return rail(albums);
+    if(id==='pins'&&typeof readShelf==='function'){
+      try{const lookup=new Map(albums.map(a=>[a.Id,a]));return rail(readShelf().map(x=>lookup.get(x.id)).filter(Boolean))}catch{return ''}
+    }
+    if(id==='lists'||id==='recent'){
+      const list=id==='lists'?playlists.slice(0,6):sanctuaryRecent();
+      if(!list.length)return '';
+      blocks.set(id,list);
+      return `<div class="san-grid">${list.map((item,i)=>`<button ${id==='lists'?'data-playlist="'+esc(item.Id)+'"':'data-san-play="recent" data-at="'+i+'"'} title="${esc(item.Name)}">
+        ${art(item)}<span><b>${esc(item.Name)}</b><small>${id==='lists'?'Playlist':esc(item.Artists?.join(', ')||item.Album||'')}</small></span><i aria-hidden="true">${id==='lists'?'↗':'▶'}</i></button>`).join('')}</div>`;
+    }
+    if(id==='favorites'||id==='songs'){
+      const list=id==='favorites'?songs.filter(s=>s.UserData?.IsFavorite).slice(0,5):songs.slice(0,5);
+      if(!list.length)return '';
+      blocks.set(id,list);
+      const offset=currentList.length;currentList.push(...list);
+      return list.map((song,i)=>trackRow(song,i,{section:id,offset})).join('');
+    }
+    return '';
+  }
+  const content=layout.order.filter(id=>!layout.hidden.includes(id)).map(id=>{
+    const html=block(id);if(!html||id==='daily')return html;
+    const [,title,target]=sections.find(row=>row[0]===id);
+    const link=id==='lists'?'':`<button data-view="${target}">${id==='recent'?'Listening journal':'View all'} ↗</button>`;
+    return `<section class="san-section"><div class="sectionhead"><h2>${title}</h2>${link}</div>${html}</section>`;
+  }).join('');
+  main.innerHTML=`<div class="sanctuary"><div class="san-top"><div><h1>Sanctuary</h1>
+    <small>${auth?albums.length.toLocaleString()+' albums · '+songs.length.toLocaleString()+' songs':'Sample library'}</small></div>
+    <button class="chip" id="sanEdit">Customize</button></div>
+    ${!auth?'<button id="heroPlay" class="primary">＋ Connect Jellyfin</button>':''}
+    ${content||'<p class="empty">No sections to show. Choose Customize to change what appears here.</p>'}</div>`;
+  $('#sanEdit').onclick=customizeSanctuary;
+  $('.sanctuary').onclick=e=>{
+    const button=e.target.closest('[data-san-play]');
+    if(button)start(blocks.get(button.dataset.sanPlay),Number(button.dataset.at));
+  };
+}
+
+function renderBase(){let q=$('#search').value.trim().toLowerCase();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#crumb').textContent=({home:'Sanctuary',songs:'All songs',albums:'Albums',favorites:'Favorites',queue:'Play queue',playlist:activePlaylist?.Name,album:render.album?.Name})[view]||'Library';if(q){$('#main').innerHTML=`<h1>Search your realm</h1><p class="subtext">Results for “${esc($('#search').value)}”</p>${tracks(songs.filter(s=>(s.Name+' '+s.Artists?.join(' ')+' '+s.Album).toLowerCase().includes(q)))}`;return}if(view==='home'){renderSanctuary();}else if(view==='albums'){$('#main').innerHTML=`<h1>Albums</h1><p class="subtext">${albums.length} stories in sound${!auth?' · Sample library':''}</p><div class="cards">${albums.map(card).join('')}</div>`}else{let list=view==='favorites'?songs.filter(s=>s.UserData?.IsFavorite):view==='queue'?queue:view==='playlist'?render.playlistItems||[]:view==='album'?songs.filter(s=>s.AlbumId===render.album.Id||s.demo&&s.Album===render.album.Name):songs;$('#main').innerHTML=`<div class="pageheading"><h1>${esc($('#crumb').textContent)}</h1>${view==='playlist'?'<button class="chip" id="rename">Edit playlist</button>':''}</div><p class="subtext">${list.length} songs${!auth?' · Sample library':''}</p><div class="chips"><button class="primary" id="playAll">▶ &nbsp; Play all</button>${view==='playlist'?'<button class="chip" id="addSongs">＋ Add songs</button>':''}</div>${tracks(list)}`}}
 function needConnection(){if(auth)return false;connectDialog();return true}
 function mediaForControls(){return typeof videoControlsActive==='function'&&videoControlsActive()?musicVideo:audio}
 async function report(event){if(typeof videoControlsActive==='function'&&videoControlsActive())return reportMusicVideo(event);if(!auth||!current)return;try{await api('/Sessions/Playing'+(event?'/'+event:''),{method:'POST',body:{ItemId:current.Id,PositionTicks:Math.floor(audio.currentTime*1e7),IsPaused:audio.paused,CanSeek:true,PlayMethod:streamMode,PlaySessionId:playSession,VolumeLevel:Math.round(audio.volume*100)}})}catch(e){$('#sync').textContent='PLAYBACK SYNC FAILED';}}
