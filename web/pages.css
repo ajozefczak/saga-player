@@ -141,7 +141,7 @@ main .cards.tile-grid,body.now-panel-docked .shell .cards.tile-grid{grid-templat
 #now .canvas-cover,.canvas-screen video{width:100%;height:100%;object-fit:cover;pointer-events:none}
 #now .canvas-cover{position:absolute;inset:0;z-index:3;opacity:0}
 .player.expanded #now .canvas-cover.canvas-ready{opacity:1}
-dialog:has(.canvas-editor){width:min(520px,94vw);max-height:92vh;overflow:auto}
+dialog:has(.canvas-editor){width:min(820px,94vw);max-height:92vh;overflow:auto}
 .canvas-editor .canvas-song{overflow-wrap:anywhere;margin:0 24px 16px 0}
 .canvas-editor p,.canvas-step span{color:var(--muted);font-size:12px}
 .canvas-screen{position:relative;width:min(34vh,100%,300px);aspect-ratio:1;margin:auto;overflow:hidden;border-radius:12px;background:#090a0a}
@@ -169,8 +169,8 @@ dialog .canvas-editor input[type=range]{accent-color:var(--green);background:non
   #npExpand,.np-track-heading{grid-area:1/1;min-width:0}
   #npExpand{aspect-ratio:4/5;min-height:290px;border-radius:0;background:#111}
   #npExpand>.art{display:none}
-  #npExpand .canvas-ready{opacity:1;filter:brightness(.76)}
-  #npExpand::after{content:"";position:absolute;inset:0;background:linear-gradient(#0004,transparent 35%,transparent 52%,#000d);pointer-events:none}
+  #npExpand .canvas-ready{opacity:1}
+  #npExpand::after{content:"";position:absolute;inset:0;background:linear-gradient(#0006,#0003 35%,#0003 52%,#000d);pointer-events:none}
   .np-track-heading{position:relative;align-self:end;margin:64px 0 0;padding:36px 12px 16px;text-shadow:0 1px 5px #000;background:linear-gradient(transparent,#0009 65%)}
   .np-track-heading h2{font-size:18px;margin-bottom:2px}
   .np-artists{line-height:1.45}
@@ -215,3 +215,36 @@ dialog .canvas-editor input[type=range]{accent-color:var(--green);background:non
 #sanReset{margin-right:auto;font-size:12px;color:var(--muted)}
 @container (max-width:760px){.san-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sanctuary .track{grid-template-columns:22px minmax(0,1fr) 68px;gap:8px}.sanctuary .albumcol,.sanctuary .durcol{display:none}}
 @container (max-width:480px){.san-grid{grid-template-columns:minmax(0,1fr)}.san-kicker{letter-spacing:.06em}.san-note b{margin-top:4px}.san-daily{gap:12px}}
+
+.saga-history,.studio-head,.studio-tabs,.studio-clips,.studio-pair{display:flex;align-items:center;gap:8px}
+.saga-history{flex:none;gap:4px}
+.saga-history button{display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:50%;background:var(--panel);color:var(--text)}
+.saga-history button:disabled{opacity:.35;cursor:default}
+.saga-history button:enabled:hover,.studio-head button:enabled:hover{color:var(--green)}
+.shell header .breadcrumb{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.shell header .search input{min-width:0}
+.studio-library{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:22px}
+.studio-head h2{margin:0 24px 0 6px;font-size:20px}
+.studio-head button.chip{font-size:21px;padding:4px 10px}
+.studio-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;margin:12px 0;align-items:center}
+.studio-pair>label{flex:1;min-width:0}
+.studio-pair input,.studio-grid select{margin-top:5px;padding:7px;font-size:13px}
+.studio-tabs{justify-content:center;margin-top:8px}
+.studio-clips{flex-wrap:wrap;font-size:12px}
+.studio-clips [aria-pressed=true],.studio-tabs [aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--green);color:var(--green)}
+.canvas-editor .canvas-screen{width:min(40vh,100%,320px)}
+.canvas-editor .canvas-screen.portrait{aspect-ratio:4/5;width:min(32vh,100%,256px)}
+.canvas-screen.portrait:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0006,#0003 35%,#0003 52%,#000d)}
+.canvas-screen button{z-index:5}
+.canvas-blend{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#now .canvas-blend{z-index:4}
+.studio-strip{position:relative;margin:10px 12px;height:54px;background:var(--panel);touch-action:none;cursor:crosshair;user-select:none}
+.studio-strip [data-strip]{display:grid;grid-template-columns:repeat(10,1fr);height:100%;opacity:.68;pointer-events:none}
+.studio-strip canvas{width:100%;height:100%;min-width:0;object-fit:cover}
+.studio-strip [data-region]{position:absolute;inset-block:0;box-shadow:inset 0 0 0 2px var(--green);background:color-mix(in srgb,var(--green) 25%,transparent);cursor:grab}
+.studio-strip button{position:absolute;top:0;height:100%;width:13px;padding:0;color:var(--bg);background:var(--green);cursor:ew-resize;font-size:10px}
+.studio-strip [data-left]{right:100%;border-radius:5px 0 0 5px}
+.studio-strip [data-right]{left:100%;border-radius:0 5px 5px 0}
+.canvas-editor .studio-grid label{margin:5px 0}
+.canvas-editor fieldset{min-inline-size:0}
+@media(max-width:650px){.studio-grid{grid-template-columns:1fr}.saga-history button{width:25px;height:28px}.shell header{gap:4px;padding-inline:6px}.shell header .search kbd{display:none}}

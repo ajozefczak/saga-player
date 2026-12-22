@@ -125,3 +125,11 @@ The loop replaces the cover in both expanded Now Playing and the right sidebar. 
 Select **Customize** on the home page to show, hide or reorder Record of the day, Recently played, Recently added albums, Your playlists, Favorite songs, Album shelf and From your library. Save applies the layout on this device for the current Jellyfin server and user. Sample mode uses a separate layout. Restore defaults takes effect after Save. Empty sections are skipped.
 
 The daily record rotates at local midnight on the next visit. Recently played combines Jellyfin play dates and qualified Listening journal entries. Playing a song starts a queue from its section.
+
+## Canvas Studio 2.0 and page history
+
+In expanded Now Playing select **Canvas**, or use **Create Canvas** while watching a linked video. The filmstrip represents the source video. Drag its highlighted area or handles; use the sliders and ±0.1 s controls for precision. Choose Square or Side panel to set independent crop positions, then adjust brightness, contrast, saturation and loop style. Reverse playback uses repeated seeks and depends on decoder and server speed. Crossfade blends into the opening frame.
+
+Save the first Canvas, reopen Studio and select **Add Canvas**. **Video start** selects footage. **Starts in song** sets the switch time in minutes:seconds (e.g. 1:15). In Timeline mode each loop plays until the next cue, including after seeking. Before the first cue the normal cover is visible. Random per play chooses one clip instead. Save each clip before switching. Local files are session-only. Tools → Canvas Gallery manages saved clips without playing the associated song.
+
+Undo/redo in Studio applies to the current draft (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z). Back/forward in the top left (Alt+Left/Right) navigates the current account's page history without affecting playback.

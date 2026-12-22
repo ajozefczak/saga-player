@@ -25,7 +25,7 @@ function fixture(){
     modal:()=>{dialog.open=true;nodes['.canvas-editor']=element()},
     requestAnimationFrame:fn=>{frames.set(++next,fn);return next},cancelAnimationFrame:id=>frames.delete(id),
     listenToSongAudio:(name,fn)=>events[name]=fn,videoFrameUrl:()=>'/video?api_key=SECRET',
-    linkedVideo:()=>ctx.videoLink,closeMusicVideo:()=>ctx.videoOpen=false,toast(){},esc:String,time:String});
+    linkedVideo:()=>ctx.videoLink,closeMusicVideo:()=>ctx.videoOpen=false,toast(){},esc:String,time:n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0')});
   vm.runInContext(code,ctx);
   const control=s=>$('.canvas-editor').querySelector(s);
   function open(){
@@ -108,4 +108,41 @@ test('sidebar follows playback and reuses the loop across redraws and expansion'
   assert(retry.hidden);assert.equal(frames.size,0);
   ctx.current={Id:'no-canvas'};refresh();
   assert(!retry.isConnected);assert.equal(replacement.last,retry);
+});
+
+test('timeline uses the song clock in both seek directions; undo and redo restore video edits',()=>{
+  const {ctx,$,control,open,storage,events}=fixture();
+  open();control('[data-save-clip]').onclick();
+  $('#canvasEdit').onclick();control('[data-add]').onclick();
+  const preview=control('video');preview.onloadedmetadata();
+  control('[data-forward]').onclick();assert.equal(preview.currentTime,0.1);
+  control('[data-undo]').onclick();assert.equal(preview.currentTime,0);
+  control('[data-redo]').onclick();assert.equal(preview.currentTime,0.1);
+  control('[data-cue]').value='0:00';control('[data-save-clip]').onclick();
+  assert(ctx.dialog.open);
+  control('[data-cue]').value='1:15';control('[data-save-clip]').onclick();
+  assert.equal(JSON.parse([...storage.values()][0]).length,2);
+  const cover=$('#now > .art'),first=cover.last;
+  first.onloadedmetadata();assert.equal(first.currentTime,84.4);
+  ctx.audio.currentTime=75;events.timeupdate();
+  const second=cover.last;assert(!first.isConnected);
+  second.onloadedmetadata();assert.equal(second.currentTime,0.1);
+  ctx.audio.currentTime=74;events.seeked();
+  assert(!second.isConnected);cover.last.onloadedmetadata();assert.equal(cover.last.currentTime,84.4);
+  assert.equal(ctx.audio.currentTime,74);
+});
+
+test('legacy single Canvas stays at zero when edited; delayed cue restores artwork before it',()=>{
+  const {ctx,$,control,storage,refresh,events}=fixture();
+  const key='saga-canvas-v1:'+JSON.stringify(['host','one','song']);
+  storage.set(key,JSON.stringify({link:{kind:'jellyfin',id:'movie'},start:9,length:4}));
+  ctx.current={...ctx.current};refresh();
+  const cover=$('#now > .art');cover.last.onloadedmetadata();
+  $('#canvasEdit').onclick();control('video').onloadedmetadata();
+  assert.equal(control('[data-cue]').value,'0:00');
+  control('[data-cue]').value='1:20';control('[data-save-clip]').onclick();
+  assert(!cover.last.isConnected);
+  ctx.audio.currentTime=80;events.seeked();cover.last.onloadedmetadata();
+  assert.equal(cover.last.currentTime,9);
+  ctx.audio.currentTime=0;events.seeked();assert(!cover.last.isConnected);
 });
