@@ -132,6 +132,31 @@
   function atTime(clips,seconds){
     return clips.findLast(c=>(c.cue||0)<=seconds);
   }
+  // TV supplies its own clock. Never change the audio player's selected Canvas.
+  globalThis.tvCanvas=(host,song,media)=>{
+    const clips=readAll(keyOf(song,auth)).sort((a,b)=>(a.cue||0)-(b.cue||0));
+    const random=clips[0]?.schedule==='random'?clips[Math.floor(Math.random()*clips.length)]:null;
+    let clip,control,loaded=false;
+    function syncLoop(){
+      const next=random||atTime(clips,media.currentTime);
+      if(next!==clip){
+        control?.destroy();control=null;loaded=false;clip=next;host.classList.remove('tv-ready');
+        if(!clip)return;
+        const video=document.createElement('video');host.append(video);
+        frameStyle(video,clip,false);
+        const fail=()=>{host.classList.remove('tv-ready');loaded=false;control?.stop()};
+        video.onplaying=()=>{if(loaded)host.classList.add('tv-ready')};
+        control=loop(video,clip.link,clip,duration=>{
+          if(clip.start+clip.length>duration+.001)return fail();
+          video.currentTime=clip.start;loaded=true;syncLoop();
+        },fail);
+      }
+      if(loaded){if(media.paused||media.ended)control.stop();else control.play()}
+    }
+    const events=['playing','pause','timeupdate','seeked'];
+    events.forEach(name=>media.addEventListener(name,syncLoop));syncLoop();
+    return ()=>{events.forEach(name=>media.removeEventListener(name,syncLoop));control?.destroy()};
+  };
   function clock(){
     if(selection?.timeline&&atTime(selection.clips,audio.currentTime)!==selection.clip)sync();
   }

@@ -133,3 +133,13 @@ In expanded Now Playing select **Canvas**, or use **Create Canvas** while watchi
 Save the first Canvas, reopen Studio and select **Add Canvas**. **Video start** selects footage. **Starts in song** sets the switch time in minutes:seconds (e.g. 1:15). In Timeline mode each loop plays until the next cue, including after seeking. Before the first cue the normal cover is visible. Random per play chooses one clip instead. Save each clip before switching. Local files are session-only. Tools → Canvas Gallery manages saved clips without playing the associated song.
 
 Undo/redo in Studio applies to the current draft (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z). Back/forward in the top left (Alt+Left/Right) navigates the current account's page history without affecting playback.
+
+## Saga 2.6
+
+**Song Relationships.** Use the song menu → Other versions, the count beside the artist on album and song rows, the right panel or the expanded player. Titles with common live, remaster and acoustic suffixes are matched by lead artist; matching MusicBrainz recording IDs also connect tracks. Search in the dialog to link a cover, use Separate to detach a recording, or star a preferred version for automatic mixes. Playing a related version replaces the current queue slot at approximately the same percentage of its duration. Advanced search can collapse matches. These choices do not edit Jellyfin files.
+
+**Music Videos.** Uses Jellyfin MusicVideo items plus videos explicitly linked to songs. Browse by artist, recently added, live or continue watching. Hover to preview. Use + on a Jellyfin video to add it to a local video playlist. Play all follows the filtered order. Video playlists, progress, version relationships and My Channel rules are stored on this device for the current server and account. Local file links expire when the app is closed.
+
+**Saga TV.** Rock, Metal and Cinema use genre tags, Classics uses years before 2000, Live checks concert and live labels, and My Channel combines artist, genre, year range and video-only criteria. Channels shuffle and repeat. TV pauses the regular player and uses its own playback window. Videos use the original stream and require compatible codecs. Tracks without a playable video use song audio, saved Canvas cues or animated artwork. TV is separate from the regular playback queue, listening journal and equalizer.
+
+**Genres.** Song tags take priority, with album tags as fallback. Select a genre to see its albums and songs, play its tracks or watch a channel from that genre.

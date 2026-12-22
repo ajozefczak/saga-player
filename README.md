@@ -1,4 +1,4 @@
-# Saga 2.5
+# Saga 2.6
 
 A Norse-inspired music front end for Jellyfin, now a standalone Windows app with a YouTube importer.
 
@@ -17,7 +17,7 @@ The interactive vinyl update is included. This package adds diagnostics; the rep
 
 | Goal | How |
 |---|---|
-| Use the app | Unzip `Saga-2.5.0-windows.zip` and run `Saga\Saga.exe`. No Python needed. |
+| Use the app | Unzip `Saga-2.6.0-windows.zip` and run `Saga\Saga.exe`. No Python needed. |
 | Run from source | Python 3.11+ (pythonnet needs it). `pip install -r requirements.txt`, then `python saga_app.py` (native window) or `python start.py` (browser). |
 | Build the exe | `powershell -ExecutionPolicy Bypass -File build.ps1` → `release\Saga\Saga.exe` and a zip. Build from a short path (e.g. `C:\saga`); very long folder names break PyInstaller on Windows. |
 | Run the tests | `python -m unittest discover -s tests` |
@@ -29,6 +29,12 @@ Requires Windows 10/11 with the Microsoft Edge WebView2 runtime (preinstalled on
 In the Listening Room, grab the exposed vinyl edge and drag the record out of its sleeve onto the turntable. The turntable highlights a valid drop. Releasing elsewhere, pressing Escape or losing window focus returns the record without changing playback. Mouse, touch and pen use the same gesture. **Pull out record** and **Place on turntable** remain keyboard-accessible alternatives. Reduced-motion preferences skip the landing animation.
 
 Gesture regression checks: `node --test tests/test_room_gesture.cjs`.
+
+## New in 2.6
+
+- **Song Relationships** groups alternate recordings. Link covers, separate false matches, pick a preferred recording for Your Sagas or compare versions.
+- **Music Videos & Saga TV** browses Jellyfin music videos and linked clips, with local video playlists, resume and six channels.
+- **Genres** turns library tags into illustrated collections with song playback and an on-demand TV channel.
 
 ## New in 2.5
 
