@@ -1,17 +1,19 @@
-# Saga 2.6
+# Saga 2.7
 
 A Norse-inspired music front end for Jellyfin, now a standalone Windows app with a YouTube importer.
 
 **Status: experimental.** A Windows startup crash has been reported and is still under investigation. Startup diagnostics and persistent launchers are included; this source snapshot is not a verified stable Windows release.
 Feature documentation for the player itself (queue, lyrics, equalizer, Listening Room, library care…) is in [docs/FEATURES.md](docs/FEATURES.md).
 
+## Saga Live
+
+Add a separate Jellyfin video library for shows, then select **Concerts → Concert library**. Use **Setlist Studio** to turn chapters or timestamps into playable songs without splitting a video. See [setup and timestamp format](docs/FEATURES.md#saga-live).
+
 ## Windows updates from main
 
-GitHub Actions → **Saga Windows** tests and builds each push to main. For the first install, open a successful run and download **Saga-Windows** under Artifacts. Extract the entire ZIP into a writable location and run Saga/Saga.exe. Use a separate folder for the first install, not your source checkout. If a package has expired after 30 days, rerun the workflow on main.
+GitHub Actions tests and packages main. Download **Saga-Windows.zip** from the [public prereleases](https://github.com/ajozefczak/saga-player/releases), extract the whole archive into a writable location outside your source checkout and run Saga/Saga.exe. Builds before 2.7 may still require GitHub CLI to update; you can install the public ZIP instead.
 
-For private repository access install GitHub CLI once (`winget install --id GitHub.cli -e`), reopen the terminal and run `gh auth login --hostname github.com --web` with an account that can read this repo and Actions. Restart Saga after installing the CLI. The updater uses gh directly, not a token in the frontend.
-
-Open **Settings & themes → Saga updates**. Check the revision and size, then choose **Install & restart**. The check is manual. Finish any imports first. The updater accepts only a successful build of the current main SHA, checks GitHub's artifact digest and the bundled revision, and stages files beside the application. It replaces Saga.exe, Run-Saga.cmd, revision.txt and _internal after exit. Keep custom files outside _internal. On replacement failure or an immediate nonzero exit it attempts rollback. See %APPDATA%\\Saga\\update.log for recovery information. If needed, extract a fresh successful artifact. Settings and WebView data remain in the user profile.
+In 2.7, open **Settings & themes → Saga updates**. No GitHub login or CLI required. Check the revision and size, finish active imports, then choose **Install & restart**. The updater checks the current main workflow result, release asset size and SHA-256 digest and bundled revision, and stages files beside the application. It replaces Saga.exe, Run-Saga.cmd, revision.txt and _internal after exit. Keep custom files outside _internal. On replacement failure or an immediate nonzero exit it attempts rollback. See %APPDATA%\\Saga\\update.log for recovery information. If needed, extract a fresh successful artifact. Settings and WebView data remain in the user profile.
 
 ## Startup diagnostics
 
@@ -25,7 +27,7 @@ The interactive vinyl update is included. This package adds diagnostics; the rep
 
 | Goal | How |
 |---|---|
-| Use the app | Unzip `Saga-2.6.0-windows.zip` and run `Saga\Saga.exe`. No Python needed. |
+| Use the app | Unzip `Saga-Windows.zip` and run `Saga\Saga.exe`. No Python needed. |
 | Run from source | Python 3.11+ (pythonnet needs it). `pip install -r requirements.txt`, then `python saga_app.py` (native window) or `python start.py` (browser). |
 | Build the exe | `powershell -ExecutionPolicy Bypass -File build.ps1` → `release\Saga\Saga.exe` and a zip. Build from a short path (e.g. `C:\saga`); very long folder names break PyInstaller on Windows. |
 | Run the tests | `python -m unittest discover -s tests` |

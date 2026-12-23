@@ -143,3 +143,20 @@ Undo/redo in Studio applies to the current draft (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z
 **Saga TV.** Music Videos builds up to eight channels from the most represented genres, starting at three distinct entries per channel. Metal and rock subgenres are grouped by family; soundtrack and film score tags feed Cinema. Choose Refresh to reload the library. Create channel saves a named station with optional genre, artist, year range, video-only and live filters. Edit lets you change or delete saved channels. Existing My Channel preferences appear under Your channels. Channel settings are local to the current Jellyfin account and server. Channels shuffle and repeat. TV pauses the regular player and uses its own playback window. Videos use the original stream and require compatible codecs. Tracks without a playable video use song audio, saved Canvas cues or animated artwork. TV is separate from the regular playback queue, listening journal and equalizer.
 
 **Genres.** Song tags take priority, with album tags as fallback. Select a genre to see its albums and songs, play its tracks or watch a channel from that genre.
+
+## Saga Live
+
+1. Create a dedicated Jellyfin video library (for example **Concerts**), add a folder containing one video per performance and scan it. Use a title such as “Artist - Show” if no artist metadata is available. Verify the account can see the recordings.
+2. In Saga open **Concerts → Concert library**, choose that library and save. Use Refresh after a scan. The library is separate from ordinary music videos. Saga reads Movie, Video and MusicVideo entries.
+3. Open a concert to watch or resume it. Video uses direct playback; container and codecs must work in the player. Audio only requests audio from Jellyfin and falls back to playing the original stream with video hidden if unavailable or not seekable.
+4. Open **Setlist Studio**. Start from Jellyfin chapters, add markers with M during playback, or import a UTF-8 TXT file with one timestamp and title per line:
+
+```text
+00:00 Intro
+01:32.500 First song
+01:04:30 Encore
+```
+
+Check names, mark spoken intervals as Speech and save. A segment ends at the next marker or the end of the video. TXT export contains times and titles only. Edits do not change Jellyfin files. Saved Song, Encore and Instrumental segments with known ends can appear in Saga TV. Link a song to its studio recording for lyrics and Canvas.
+
+Queue individual performances or the musical parts of the whole set. Save a concert queue as a separate playlist. Positions, journal, favorites, setlists and concert playlists are local to this device, server and account.

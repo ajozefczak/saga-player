@@ -11,7 +11,7 @@
     const query=$('#search').value;
     if(view==='artist'&&!artistPage&&!query)return;
     const item=view==='album'?albumPage:view==='artist'?artistPage:view==='person'?creditPage:view==='playlist'?activePlaylist:null;
-    const id=view==='genres'?Saga26.genre:item?.item?.Id||item?.item?.Name||item?.Id||item?.id||item?.name;
+    const id=view==='concerts'?SagaLive.route:view==='genres'?Saga26.genre:item?.item?.Id||item?.item?.Name||item?.Id||item?.id||item?.name;
     const key=query.trim()?'query':JSON.stringify([view,id]);
     const old=entries[at];
     const page={key,view,item,query,genre:id,filters:{...searchFilters},limits:{...searchLimits},signature:searchSignature,
@@ -30,7 +30,7 @@
     at+=delta;update();
     ++artistRequest;++creditRequest;++albumRequest;++playlistRequest;
     const p=target.item;
-    view=target.view;if(view==='genres')Saga26.genre=target.genre;$('#search').value=target.query;
+    view=target.view;if(view==='concerts')SagaLive.route=target.genre;if(view==='genres')Saga26.genre=target.genre;$('#search').value=target.query;
     searchFilters={...target.filters};searchLimits={...target.limits};searchSignature=target.signature;
     selectedMix=target.mix;journalMonth=target.month;shelfFilter=target.shelf;
     if(view==='album'){albumPage=p;render.album=p?.item}

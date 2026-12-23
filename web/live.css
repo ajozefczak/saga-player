@@ -1,0 +1,52 @@
+/* Saga Live */
+.gig .art{aspect-ratio:2/3;background:var(--panel)}
+.gig .art img{inset:0;object-fit:cover}
+.gig progress{position:absolute;inset:auto 0 0;width:100%;height:5px;accent-color:var(--green);z-index:3}
+.gig small,.gig-row small{display:block;color:var(--muted);font-size:12px}
+.gig-feature{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:start;justify-content:end;gap:14px;text-align:left;background:#18211f;color:white;width:100%;min-height:260px;overflow:hidden;padding:32px;border-radius:14px}
+.gig-feature .artist-banner-image,.gig-feature:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;z-index:-2}
+.gig-feature:after{content:'';background:linear-gradient(15deg,#06090bf5,#06090b24 95%);z-index:-1}
+.gig-feature strong{font:800 clamp(24px,3vw,48px)/1.07 Manrope,sans-serif}
+.gig-feature span{letter-spacing:.17em;font-size:11px;font-weight:700}
+.gig-detail{flex-direction:row;align-items:end;justify-content:start;padding:clamp(22px,4vw,65px);border-radius:0;gap:28px;min-height:350px}
+.gig-detail h1{font-size:clamp(26px,4vw,64px);overflow-wrap:anywhere;line-height:1.04;margin:16px 0;color:#fff}
+.gig-detail .chip{color:white;background:#0008}
+.gig-logo{display:block;max-height:70px;max-width:min(220px,100%);margin-top:16px}
+.gig-poster{width:24%;max-width:235px;box-shadow:0 12px 30px #0006;border-radius:8px}
+.gig-row{display:flex;align-items:center;gap:10px;padding:12px 4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.gig-row button{font-size:12px}
+.gig-row button:first-child{display:flex;align-items:center;gap:16px;text-align:left;font-size:15px;flex:1 1 200px;overflow-wrap:anywhere}
+.gig-row button:hover,.gig-list summary:hover{color:var(--green)}
+.gig-row img{width:80px;aspect-ratio:16/9;object-fit:cover;border-radius:5px}
+.gig-photos{display:flex;overflow:auto;gap:12px;margin-bottom:24px}
+.gig-photos img{height:170px;border-radius:8px}
+.gig-list{background:var(--panel);padding:16px;border-radius:10px;margin:12px 0}
+.gig-list summary{cursor:pointer;font-weight:700}
+.gig-list .chips,#liveConfig button{margin-top:16px}
+dialog:has(.gig-editor){width:min(90vw,850px);max-height:94vh;overflow:auto}
+.gig-editor video{width:100%;height:31vh;background:black}
+#gigMarkers{max-height:26vh;overflow:auto}
+#gigMarkers>div{display:grid;grid-template-columns:30px 132px minmax(100px,1fr) 126px 30px;gap:6px;margin:6px 0}
+#gigMarkers :is(input,select){min-width:0;padding:9px}
+.gig-screen{position:fixed;inset:0;width:100vw;height:100vh;max-height:none;max-width:none;padding:0;border:0;border-radius:0;background:#040507;color:#fff;overflow:hidden}
+.gig-player{position:relative;display:flex;width:100%;height:100%;background:#040507}
+.gig-stage{flex:1;min-width:0;position:relative}
+.gig-stage video,.gig-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.gig-cover{display:none}
+.gig-audio .gig-cover{display:grid;place-items:center;background:radial-gradient(#393347,#060709)}
+.gig-cover .art{width:min(60%,52vh)}
+.gig-audio video{top:auto;height:64px}
+.gig-bar{position:absolute;left:2%;top:16px;display:flex;flex-wrap:wrap;gap:6px;max-width:96%;z-index:3;transition:opacity .3s}
+.gig-bar button{background:#12141bd9;color:white;font-size:12px;border-radius:20px;padding:10px 15px}
+.gig-bar button:hover,.gig-drawer button.on{background:#fff2}
+.gig-drawer{width:min(32%,380px);padding:76px 15px 24px;overflow:auto;background:#111419}
+.gig-drawer button{display:block;text-align:left;padding:12px;width:100%;color:#fff;border-radius:7px}
+.gig-drawer small{color:#a5adb3;display:block}
+.gig-caption,.gig-line,.gig-stage p{position:absolute;bottom:20%;left:5%;padding:12px 20px;background:#090a0dce;border-left:3px solid var(--green);font-size:clamp(16px,2vw,28px);pointer-events:none}
+.gig-line{bottom:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;text-align:center;border:none}
+.gig-line:empty,.gig-stage p:empty{display:none}
+.gig-stage p{top:40%;bottom:auto;font-size:15px}
+.gig-ticks{position:absolute;bottom:64px;left:3%;width:94%;height:14px;border-bottom:1px solid #fff4}
+.gig-ticks button{position:absolute;height:14px;width:5px;padding:0;background:#fffb;border-radius:3px}
+.gig-ticks button:hover{background:var(--green)}
+.gig-idle :is(.gig-bar,.gig-ticks){opacity:0;pointer-events:none}

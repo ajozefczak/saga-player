@@ -24,7 +24,7 @@ class Updates(unittest.TestCase):
             if extra:
                 out.writestr(extra, b"bad")
         data = self.archive.read_bytes()
-        return {"size_in_bytes": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
+        return {"size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
 
     def test_extract_verified_bundle(self):
         updates.unpack(self.archive, self.root, self.head, self.bundle())
@@ -57,7 +57,7 @@ class Updates(unittest.TestCase):
     def test_only_successful_main_build(self, api):
         run = dict(id=45, head_sha=self.head, head_branch="main", event="push", status="completed",
                    head_repository={"full_name": updates.REPO}, conclusion="success")
-        asset = dict(self.bundle(), id=23, name="Saga-Windows", expired=False)
+        asset = dict(self.bundle(), id=23, name="Saga-Windows.zip", state="uploaded")
         api.side_effect = [{"sha": self.head}, {"workflow_runs": [dict(run, head_branch="other"), run]},
-                           {"artifacts": [asset]}]
+                           {"assets": [asset]}]
         self.assertEqual(updates.candidate(""), (self.head, asset))

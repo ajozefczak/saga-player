@@ -25,7 +25,7 @@
   document.addEventListener('click',e=>{
     if(!e.target.closest('#sagaUpdates'))return;
     modal(`<h2>Saga updates</h2><p>Windows · main branch</p>
-      <p>For private repository access, sign in once with GitHub CLI using <code>gh auth login</code>.</p>
+      <p>Updates are downloaded from the public Saga GitHub releases. No sign-in required.</p>
       <p id="updateStatus" role="status"></p><button class="chip" id="updateCheck">Check for updates</button>`);
     $('#updateCheck').onclick=()=>check();
     check();

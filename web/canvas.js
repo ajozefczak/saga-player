@@ -218,7 +218,7 @@
     if(audio.paused||audio.ended||document.hidden||editor)active.control.stop();
     else active.control.play();
   }
-  function open(useVideo=false,target=null,requested){
+  function open(useVideo=false,target=null,requested,source=null){
     const song=target||current,session=auth,gallery=!!target;
     if(!song||!session||song.demo){toast('Play a song first.');return}
     const key=keyOf(song,session),clips=readAll(key).sort((a,b)=>(a.cue||0)-(b.cue||0));
@@ -407,7 +407,8 @@
       save.onclick=()=>commit({link:link.kind==='local'?link:{kind:'jellyfin',id:link.id,name:link.name},...range});
       if(saved)get('[data-remove]').onclick=()=>commit(null);
     }
-    if(useVideo&&videoLink)edit(videoLink,musicVideo.currentTime||0,null);
+    if(source)edit(source.link,source.start,null);
+    else if(useVideo&&videoLink)edit(videoLink,musicVideo.currentTime||0,null);
     else edit(saved?.link||clips.at(-1)?.link||linkedVideo(song,session),saved?.start||0,saved?.length);
   }
   globalThis.renderCanvasGallery=()=>{
@@ -433,6 +434,7 @@
       const b=e.target.closest('[data-studio]');if(b)open(false,entries[+b.dataset.studio].song,0);
     };
   };
+  globalThis.openConcertCanvas=(song,link,start)=>open(false,song,-1,{link,start});
   button.onclick=()=>open();
   $('#canvasFromVideo').onclick=()=>open(true);
   for(const name of ['playing','pause','ended'])listenToSongAudio(name,sync);

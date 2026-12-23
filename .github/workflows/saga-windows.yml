@@ -11,6 +11,8 @@ concurrency:
 jobs:
   package:
     if: github.ref == 'refs/heads/main'
+    outputs:
+      artifact: ${{ steps.windows.outputs.artifact-id }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -37,9 +39,34 @@ jobs:
           Move-Item release/Saga bundle/Saga
           Set-Content bundle/Saga/revision.txt $env:GITHUB_SHA -Encoding ascii
       - uses: actions/upload-artifact@v4
+        id: windows
         with:
           name: Saga-Windows
           path: bundle/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish the tested Windows archive for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT_ID: ${{ needs.package.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > Saga-Windows.zip
+          unzip -tq Saga-Windows.zip
+          test "$(unzip -p Saga-Windows.zip Saga/revision.txt | tr -d '\r\n')" = "$GITHUB_SHA"
+          tag="main-$GITHUB_SHA"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" Saga-Windows.zip --clobber
+          else
+            gh release create "$tag" Saga-Windows.zip --target "$GITHUB_SHA" --prerelease --title "Saga Windows · ${GITHUB_SHA:0:8}" --notes "Automated build from main."
+          fi

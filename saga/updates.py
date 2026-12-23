@@ -1,4 +1,4 @@
-"""Opt-in Windows updates from the main branch of the private Saga repository."""
+"""Opt-in Windows updates from the main branch of the public Saga repository."""
 from __future__ import annotations
 
 import hashlib
@@ -14,6 +14,8 @@ import sys
 import tempfile
 import threading
 import zipfile
+import urllib.request
+import urllib.error
 
 from .paths import FROZEN, VERSION, resource_dir
 
@@ -30,23 +32,22 @@ class UpdateError(Exception):
 
 
 def github(path, output=None):
-    gh = shutil.which("gh.exe", path=os.environ.get("PATH", ""))
-    if not gh:
-        raise UpdateError("Install GitHub CLI, run gh auth login and restart Saga.")
-    if output is not None and not path.startswith("actions/artifacts/"):
-        raise UpdateError("Unexpected package source.")
+    url = f"https://api.github.com/repos/{REPO}/{path}"
+    headers = {"User-Agent": "Saga-Desktop", "Accept": "application/octet-stream" if output else "application/vnd.github+json"}
     try:
-        result = subprocess.run(
-            [gh, "api", "--hostname", "github.com", f"/repos/{REPO}/{path}"],
-            stdin=subprocess.DEVNULL, stdout=output or subprocess.PIPE, stderr=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=600 if output else 30,
-        )
-    except subprocess.TimeoutExpired:
-        raise UpdateError("GitHub timed out. Try again later.") from None
-    if result.returncode:
-        raise UpdateError("GitHub request failed. Check your connection, gh auth status and repository / Actions read access.")
-    if output is None:
-        return json.loads(result.stdout)
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=90 if output else 30) as response:
+            if output is None:
+                return json.load(response)
+            received = 0
+            while chunk := response.read(1024 * 256):
+                received += len(chunk)
+                if received > LIMIT:
+                    raise UpdateError("Download too large.")
+                output.write(chunk)
+    except urllib.error.HTTPError as error:
+        raise UpdateError(f"GitHub returned {error.code}. Check the latest main build and retry later.") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise UpdateError("GitHub is unreachable. Check your connection.") from None
 
 
 def candidate(installed):
@@ -63,18 +64,18 @@ def candidate(installed):
         raise UpdateError(f"No finished Windows build for {head[:8]} yet. Check GitHub Actions.")
     if run["conclusion"] != "success":
         raise UpdateError("The latest Windows build did not succeed. Your installation is unchanged.")
-    files = github(f"actions/runs/{int(run['id'])}/artifacts")["artifacts"]
-    asset = next((a for a in files if a["name"] == "Saga-Windows" and not a["expired"]), None)
+    release = github(f"releases/tags/main-{head}")
+    asset = next((a for a in release["assets"] if a["name"] == "Saga-Windows.zip" and a["state"] == "uploaded"), None)
     if not asset:
         raise UpdateError("No current package. Run Saga Windows on main again in GitHub Actions.")
-    if not re.fullmatch("sha256:[0-9a-f]{64}", asset.get("digest") or "") or not 0 < asset["size_in_bytes"] <= LIMIT:
+    if not re.fullmatch("sha256:[0-9a-f]{64}", asset.get("digest") or "") or not 0 < asset["size"] <= LIMIT:
         raise UpdateError("The package has no valid checksum or is too large.")
     return head, asset
 
 
 def unpack(archive, target, head, asset):
     with archive.open("rb") as stream:
-        if archive.stat().st_size != asset["size_in_bytes"] or "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest() != asset["digest"]:
+        if archive.stat().st_size != asset["size"] or "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest() != asset["digest"]:
             raise UpdateError("Download verification failed. Please retry.")
     with zipfile.ZipFile(archive) as package:
         total = 0
@@ -125,7 +126,7 @@ def request(expected=None):
         result = {"version": VERSION, "installed": installed[:8], "head": head, "available": bool(asset)}
         if not asset:
             return result
-        result["mb"] = round(asset["size_in_bytes"] / 1024**2, 1)
+        result["mb"] = round(asset["size"] / 1024**2, 1)
         if expected is None:
             return result
         if expected != head:
@@ -136,7 +137,7 @@ def request(expected=None):
         try:
             archive = stage / "update.zip"
             with archive.open("xb") as out:
-                github(f"actions/artifacts/{int(asset['id'])}/zip", out)
+                github(f"releases/assets/{int(asset['id'])}", out)
             unpack(archive, stage, head, asset)
             archive.unlink()
             launch_helper(root, stage)

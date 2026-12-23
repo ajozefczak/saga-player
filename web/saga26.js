@@ -19,13 +19,13 @@ const Saga26=(()=>{
   }
   const versions=s=>indexOfSongs().group(s);
   function badge(s){
-    const count=versions(s).length;
+    const count=versions(s).length+SagaLive.linked(s).length;
     return count>1?`<button class="versions-count" data-versions="${esc(s.Id)}" title="Other versions" aria-label="${count} versions">⇄ ${count}</button>`:'';
   }
   function panel(s){
-    const others=versions(s).filter(x=>x.Id!==s.Id);
+    const others=versions(s).filter(x=>x.Id!==s.Id),performances=SagaLive.linked(s);
     return `<section class="np-card"><div class="np-card-heading"><h3>Other versions</h3><button data-versions="${esc(s.Id)}">Manage</button></div>
-      ${others.slice(0,3).map(x=>`<button class="variant" data-compare="${esc(x.Id)}">${art(x)}<span><b>${esc(C.version(x))}</b><small>${esc(x.Album||x.Name)}</small></span></button>`).join('')||'<small>Link another recording or cover.</small>'}</section>`;
+      ${performances.slice(0,3).map(SagaLive.partButton).join('')}${others.slice(0,3).map(x=>`<button class="variant" data-compare="${esc(x.Id)}">${art(x)}<span><b>${esc(C.version(x))}</b><small>${esc(x.Album||x.Name)}</small></span></button>`).join('')||(performances.length?'':'<small>Link another recording or cover.</small>')}</section>`;
   }
   function compare(id){
     const item=indexOfSongs().byId.get(id);if(!item)return;
@@ -45,6 +45,7 @@ const Saga26=(()=>{
       ${group.map(x=>`<div class="version-row"><button class="variant" data-compare="${esc(x.Id)}">${itemLine(x)}</button>
         <button data-prefer="${esc(x.Id)}" title="Preferred in Your Sagas" aria-label="Prefer ${esc(x.Name)}" aria-pressed="${idx.pick(x)===x.Id}">${idx.pick(x)===x.Id?'★':'☆'}</button>
         ${group.length>1?`<button data-separate="${esc(x.Id)}">Separate</button>`:''}</div>`).join('')}
+      ${SagaLive.linked(s).map(SagaLive.partButton).join('')}
       <p>Click a recording to play or compare at the same relative position. ★ selects the version for Your Sagas.</p>
       <label>Link a recording or cover<input id="versionQuery" placeholder="Search title, artist or album"></label>
       <div id="versionResults"></div></div>`);
@@ -122,7 +123,7 @@ const Saga26=(()=>{
     if(!collection||collection.session!==auth){
       const state=collection={session:auth,items:[],loading:!!auth,error:''};
       if(auth)state.task=allItems({IncludeItemTypes:'MusicVideo',Fields:'Genres,DateCreated,ProviderIds',SortBy:'DateCreated',SortOrder:'Descending'})
-        .then(items=>state.items=items).catch(e=>state.error=e.message).finally(()=>{
+        .then(async items=>{await SagaLive.load();state.items=items.filter(v=>!SagaLive.find(v.Id))}).catch(e=>state.error=e.message).finally(()=>{
           state.loading=false;
           if(collection!==state||state.session!==auth||$('#search').value.trim())return;
           if(view==='videos')renderVideos();
@@ -135,7 +136,7 @@ const Saga26=(()=>{
     const prefix=videoStorageKey()+':';
     for(const song of songs){
       const video=localVideos.get(prefix+song.Id)||linked[song.Id];
-      if(!video)continue;
+      if(!video||SagaLive.find(video.id))continue;
       const id=video.id||'local:'+song.Id,existing=items.get(id);
       items.set(id,{...song,ImageTags:null,...existing,Id:id,Name:existing?.Name||video.name||song.Name,video,song});
     }
@@ -156,7 +157,7 @@ const Saga26=(()=>{
       used.add(match.Id);
       return {...match,Artists:match.Artists?.length?match.Artists:song.Artists,Genres:[...new Set([...song.Genres,...(match.Genres||[])])],ProductionYear:match.ProductionYear||song.ProductionYear,song};
     });
-    return pool.concat(items.filter(v=>!used.has(v.Id)));
+    return pool.concat(items.filter(v=>!used.has(v.Id)),typeof SagaLive==='undefined'?[]:SagaLive.tv());
   }
   function videoCard(item,position=0){
     const {video,Id}=item;
@@ -379,12 +380,15 @@ const Saga26=(()=>{
       media.volume=volume;
       if(movie)stage.querySelector('.tv-visual').hidden=true;
       media.onloadedmetadata=()=>{
-        if(canResume&&resume[item.Id]&&resume[item.Id]<media.duration-3)media.currentTime=resume[item.Id];
+        if(item.segment)media.currentTime=item.segment.start;
+        else if(canResume&&resume[item.Id]&&resume[item.Id]<media.duration-3)media.currentTime=resume[item.Id];
       };
       media.ontimeupdate=()=>{
         if(disposed)return;
         if(auth!==session){screen.close();return}
-        const t=media.currentTime,left=media.duration-t;
+        if(item.segment&&media.currentTime>=item.segment.end){media.onended();return}
+        if(item.segment&&media.currentTime<item.segment.start-.1){media.currentTime=item.segment.start;return}
+        const t=media.currentTime-(item.segment?.start||0),left=(item.segment?.end||media.duration)-media.currentTime;
         info.classList.toggle('tv-away',t>7&&left>9);
         nextLabel.hidden=!upcoming||!(left<=9);
         if(t-last>10){last=t;remember()}
@@ -452,6 +456,6 @@ const Saga26=(()=>{
     if(live&&collection?.session!==auth)live.close();
     if(collection&&collection.session!==auth){collection=null;query='';filter='all';artistFilter='';genre=''}
   }
-  return {badge,panel,manage,collapse,artistVideos,renderGenres,renderVideos,enter,
+  return {badge,panel,manage,resetVideos(){collection=null},collapse,artistVideos,renderGenres,renderVideos,enter,
     grouped:()=>read('group',false),get genre(){return genre},set genre(value){genre=value||''}};
 })();
