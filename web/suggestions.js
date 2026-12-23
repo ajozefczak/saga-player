@@ -71,8 +71,8 @@ async function addSuggestion(id){
     const items=await allItems({},'/Playlists/'+encodeURIComponent(playlist.Id)+'/Items');
     if(auth!==session||activePlaylist!==playlist)return;
     render.playlistItems=items;toast(`Added “${song.Name}” to ${playlist.Name}.`);
-    const y=window.scrollY,scroller=$('#main');const top=scroller.scrollTop;
-    if(view==='playlist')render();window.scrollTo(0,y);scroller.scrollTop=top;
+    const scroller=$('.shell'),top=scroller.scrollTop;
+    if(view==='playlist'){render();scroller.scrollTop=top;}
   }catch(e){toast(e.message)}
   finally{suggestState.adding.delete(id);renderPlaylistSuggestions()}
 }

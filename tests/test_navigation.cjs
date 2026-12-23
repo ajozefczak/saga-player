@@ -7,16 +7,18 @@ test('back/forward restore search and album state; branching and account changes
   const ctx=vm.createContext({$,auth:{user:'A'},view:'home',document:{addEventListener(){}},
     render(){ctx.render.capture()},clearTimeout,artistRequest:0,albumRequest:0,creditRequest:0,playlistRequest:0,
     searchFilters:{type:'all'},searchLimits:{},searchSignature:'',selectedMix:'',journalMonth:'',shelfFilter:'',
-    window:{scrollY:0,scrollTo(x,y){this.scrollY=y}}});
+    window:{}});
   vm.runInContext(code,ctx);
   const back=$('#sagaBack'),next=$('#sagaForward');
   assert(back.disabled);
   $('#search').value='Night';ctx.render();$('#search').value='Nightwish';ctx.searchFilters.type='albums';ctx.render();
-  ctx.window.scrollY=380;
+  $('.shell').scrollTop=380;
   $('#search').value='';ctx.view='album';ctx.albumPage={item:{Id:'one'}};ctx.render();
-  ctx.albumPage={item:{Id:'two'}};ctx.render();
-  await back.onclick();assert.equal(ctx.albumPage.item.Id,'one');
-  await back.onclick();assert.equal($('#search').value,'Nightwish');assert.equal(ctx.window.scrollY,380);
+  $('.shell').scrollTop=145;ctx.albumPage={item:{Id:'two'}};ctx.render();
+  $('.shell').scrollTop=12;$('#nowPanelBody').scrollTop=89;
+  await back.onclick();assert.equal(ctx.albumPage.item.Id,'one');assert.equal($('.shell').scrollTop,145);
+  assert.equal($('#nowPanelBody').scrollTop,89);
+  await back.onclick();assert.equal($('#search').value,'Nightwish');assert.equal($('.shell').scrollTop,380);
   assert.equal(ctx.searchFilters.type,'albums');await back.onclick();assert(back.disabled);
   await next.onclick();assert.equal($('#search').value,'Nightwish');
   $('#search').value='';ctx.view='favorites';ctx.render();assert(next.disabled);

@@ -19,7 +19,7 @@ async function openCredit(person){
  const name=String(person.name||'').trim();if(!name)return;
  const id=person.id||'',token=++creditRequest,session=auth,from=view==='album'&&albumPage?.item?{album:albumPage.item.Id,name:albumPage.item.Name}:null;
  view='person';$('#search').value='';
- creditPage={name,id,role:person.role||'',from,items:creditLocalMatches(name,id),albums:[],loading:!!auth,error:'',image:false};render();window.scrollTo?.(0,0);$('#main').scrollTop=0;
+ creditPage={name,id,role:person.role||'',from,items:creditLocalMatches(name,id),albums:[],loading:!!auth,error:'',image:false};render();$('.shell').scrollTop=0;
  if(!auth||songs.some(s=>s.demo)){creditPage.loading=false;render();return}
  const filter=id?{PersonIds:id}:{Person:name};
  try{

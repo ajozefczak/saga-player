@@ -391,7 +391,7 @@ const SagaLive=(()=>{
     const d=b.dataset,st=context(),data=st.data;
     if('liveConfig' in d)return configure();
     if('liveReload' in d){state=null;Saga26.resetVideos();render();return}
-    if(d.gig){dialog.close();setPlayerExpanded(false);route=d.gig;view='concerts';$('#search').value='';render();window.scrollTo(0,0);return}
+    if(d.gig){dialog.close();setPlayerExpanded(false);route=d.gig;view='concerts';$('#search').value='';render();$('.shell').scrollTop=0;return}
     if(d.livePart){
       const r=resolve({concert:d.livePart,start:+d.from});
       if(r)play(find(r.concert),0,'watch',[r]);return;

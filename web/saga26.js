@@ -441,7 +441,7 @@ const Saga26=(()=>{
     const d=button.dataset;
     if(d.versions)manage(indexOfSongs().byId.get(d.versions)||currentList.find(s=>s.Id===d.versions)||(current?.Id===d.versions?current:null));
     if(d.compare)compare(d.compare);
-    if(d.genre!==undefined){genre=d.genre;render();window.scrollTo(0,0)}
+    if(d.genre!==undefined){genre=d.genre;render();$('.shell').scrollTop=0}
     if(d.genreTv!==undefined)tuneGenre(genre);
     if(d.artistVideos){artistFilter=d.artistVideos;query='';filter='all';view='videos';render()}
     if(d.refreshTv!==undefined)refreshTV();

@@ -8,7 +8,7 @@ function applyNowPanelLayout(){
  const visible=nowPanel.open&&!!current&&!player.classList.contains('expanded');
  const width=Math.min(352,Math.max(296,window.innerWidth*.26));
  const left=Number($('#sidebarResize')?.getAttribute('aria-valuenow'))||226;
- const docked=visible&&window.innerWidth-left-width-24>=560;
+ const docked=visible&&window.innerWidth-left-width-6>=560;
  document.body.style.setProperty('--now-panel-width',width+'px');
  document.body.classList.toggle('now-panel-docked',docked);
  document.body.classList.toggle('now-panel-overlay',visible&&!docked);

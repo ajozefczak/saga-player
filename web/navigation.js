@@ -1,7 +1,7 @@
 'use strict';
 // Capture routes at render time, not clicks: this also covers keyboard navigation.
 (()=>{
-  const back=$('#sagaBack'),next=$('#sagaForward'),main=$('#main');
+  const back=$('#sagaBack'),next=$('#sagaForward'),shell=$('.shell');
   let session=auth,entries=[],at=-1,restoring=false;
   function update(){
     back.disabled=at<=0;next.disabled=at>=entries.length-1;
@@ -18,7 +18,7 @@
       playlist:view==='playlist'?render.playlistItems:null,mix:selectedMix,month:journalMonth,shelf:shelfFilter};
     if(old?.key===key){Object.assign(old,page);return}
     if(restoring)return;
-    if(old){old.y=window.scrollY;old.top=main.scrollTop}
+    if(old){old.top=shell.scrollTop}
     entries.splice(++at,Infinity,page);
     if(entries.length>60){entries.shift();at--}
     update();
@@ -26,7 +26,7 @@
   async function go(delta){
     const target=entries[at+delta];if(!target||auth!==session)return;
     clearTimeout(render.searchTimer);
-    const old=entries[at];old.y=window.scrollY;old.top=main.scrollTop;
+    const old=entries[at];old.top=shell.scrollTop;
     at+=delta;update();
     ++artistRequest;++creditRequest;++albumRequest;++playlistRequest;
     const p=target.item;
@@ -43,7 +43,7 @@
       if(view==='album')await openAlbum(p.item.Id);
       else if(view==='person')await openCredit(p);
     }
-    if(entries[at]===target){window.scrollTo(0,target.y||0);main.scrollTop=target.top||0}
+    if(entries[at]===target){shell.scrollTop=target.top||0}
   }
   back.onclick=()=>go(-1);next.onclick=()=>go(1);
   document.addEventListener('keydown',e=>{
