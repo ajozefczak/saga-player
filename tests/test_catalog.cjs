@@ -26,10 +26,36 @@ test('genre tiles deduplicate metadata and include album-only tags',()=>{
   const genres=C.genres([s],[album]);assert.equal(genres.length,2);
   assert.equal(genres[0].songs.length,1);assert.equal(genres[0].albums.size,1);
   const x=C.withAlbum(s,album);
-  assert(C.accepts(x,0)&&C.accepts(x,1)&&C.accepts(x,3));assert(!C.accepts(x,2));
-  assert(C.accepts(items[1],4));assert(C.accepts({Genres:['Soundtrack']},2));
-  assert(C.accepts(x,5,{artist:'band',from:'1990',to:'1999'}));
-  assert(!C.accepts(x,5,{only:'on'}));assert(!C.accepts(s,3));
+  assert(C.isLive(items[1]));assert(!C.isLive(x));
+  assert(C.accepts(x,{genre:'METAL',artist:'band',from:'1990',to:'1999'}));
+  assert(!C.accepts(x,{only:'on'}));assert(!C.accepts(s,{to:'1999'}));
+  assert(!C.accepts(x,{live:'on'}));assert(C.accepts({...items[1],video:{}},{live:'on',only:'on'}));
+});
+test('channels follow the collection, combine subgenres and count each recording once',()=>{
+  const pool=['Metal','symphonic metal','Power Metal','metal'].map((tag,i)=>({Id:i,Genres:[tag,'METAL','Folk']}));
+  pool.push({Genres:['Folk']},{Genres:['Shoegaze']},{Genres:['shoegaze']},{Genres:['Pop']});
+  assert.equal(C.stations(pool.slice(0,2)).length,0);
+  const result=C.stations(pool);
+  assert.equal(result.length,2);
+  assert.equal(result[0].name,'Saga Folk');assert.equal(result[0].items.length,5);
+  assert.equal(result[1].name,'Saga Metal');assert.equal(result[1].items.length,4);
+  pool.push({Genres:['Shoegaze']});
+  assert.equal(C.stations(pool)[2].name,'Saga Shoegaze');
+  assert.equal(C.stations([]).length,0);
+});
+test('only the eight largest genres appear and a custom channel survives migration and reload',()=>{
+  const pool=Array.from({length:12},(_,i)=>({Genres:Array.from({length:i},(_,j)=>'Style '+j)}));
+  const top=C.stations(pool);assert.equal(top.length,8);assert.equal(top[0].items.length,11);
+  const storage=new Map(),ctx=vm.createContext({auth:{server:'host',user:'one'},document:{addEventListener(){}},
+    localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
+  vm.runInContext(src('catalog')+src('saga26').replace('return {badge,panel','return {customChannels,save,badge,panel'),ctx);
+  const api=vm.runInContext('Saga26',ctx);
+  assert.equal(api.customChannels().length,0);
+  api.save('channel',{genre:'Jazz'});const old=api.customChannels();
+  assert.equal(old[0].genre,'Jazz');
+  api.save('channels',[...old,{name:'Live',live:'on'}]);assert.equal(api.customChannels().length,2);
+  ctx.auth.user='two';assert.equal(api.customChannels().length,0);
+  ctx.auth.user='one';api.save('channels',[]);assert.equal(api.customChannels().length,0);
 });
 test('channel uses linked video once, keeps alternate takes and standalone videos',()=>{
   const ctx=vm.createContext({songs:items.slice(0,2),albums:[],document:{addEventListener(){}}});

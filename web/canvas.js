@@ -424,10 +424,11 @@
       }
     }
     const main=$('#main');
-    main.innerHTML=`<h1>Canvas Gallery</h1><p class="subtext">Select a track to edit its loops and timing.</p>
-      <div class="studio-library">${entries.map(({song,clips},i)=>`<button class="card" data-studio="${i}">${art(song)}<b>${esc(song.Name)}</b>
+    main.innerHTML=pageHero({eyebrow:'TOOLS',title:'Canvas Gallery',lead:'Select a track to edit its loops and timing.',
+      meta:[entries.length+' tracks',entries.reduce((n,e)=>n+e.clips.length,0)+' loops']})+
+      pageBody(tileToolbar('canvas',entries.length)+`<div class="cards tile-grid studio-library" ${tileGridAttrs('canvas')} >${entries.map(({song,clips},i)=>`<button class="card" data-studio="${i}">${art(song)}<b>${esc(song.Name)}</b>
         <small>${esc(song.Artists?.join(', '))} · ${clips.length} × Canvas · ${clips[0].schedule==='random'?'Random':'Timeline'}</small></button>`).join('')}</div>
-      ${entries.length?'':'<p class="empty">Open Now Playing → Canvas to create your first loop.</p>'}`;
+      ${entries.length?'':'<p class="empty">Open Now Playing → Canvas to create your first loop.</p>'}`);
     main.querySelector('.studio-library').onclick=e=>{
       const b=e.target.closest('[data-studio]');if(b)open(false,entries[+b.dataset.studio].song,0);
     };

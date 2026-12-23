@@ -90,19 +90,32 @@ const Saga26=(()=>{
     const main=$('#main');
     if(selected){
       const records=[...selected.albums.values()];
-      main.innerHTML=`<button class="chip" data-genre="">← Genres</button><h1>${esc(genre)}</h1>
-        <div class="chips">${selected.songs.length?'<button class="primary" id="playAll">▶ Play genre</button>':''}<button class="chip" data-genre-tv>Watch on Saga TV</button></div>
-        <div class="san-rail">${records.map(card).join('')}</div>${songTable(selected.songs,genre)}`;
+      main.innerHTML=pageHero({eyebrow:'GENRES',title:genre,meta:[selected.songs.length+' songs',records.length+' albums']})+
+        pageBody(`<div class="chips"><button class="chip" data-genre="">← Genres</button>${selected.songs.length?'<button class="primary" id="playAll">▶ Play genre</button>':''}<button class="chip" data-genre-tv>Watch on Saga TV</button></div>
+        ${records.length?`<div class="sectionhead"><h2>Albums</h2></div><div class="san-rail">${records.map(card).join('')}</div>`:''}
+        <div class="sectionhead"><h2>Songs</h2></div>${songTable(selected.songs,genre)}`);
       return;
     }
     currentList=[];
-    main.innerHTML=`<h1>Genres</h1><p class="subtext">${all.length} genres in your library</p><div class="genre-grid">${all.map(g=>{
+    main.innerHTML=pageHero({title:'Genres',lead:'Explore your music by sound and style.',meta:[all.length+' genres',!auth?'Sample library':'']})+
+      pageBody(tileToolbar('genres',all.length)+`<div class="cards tile-grid genre-grid" ${tileGridAttrs('genres')}>${all.map(g=>{
       const records=[...g.albums.values()],image=records.find(a=>a.ImageTags?.Primary)||g.songs.find(s=>s.ImageTags?.Primary)||records[0]||g.songs[0];
       const hue=[...g.name].reduce((h,ch)=>(h*31+ch.charCodeAt(0))%360,0);
       return `<button class="genre-tile" style="--hue:${hue}" data-genre="${esc(g.name)}">${art(image)}
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbols.find(([re])=>re.test(C.norm(g.name)))[1]}"/></svg>
         <strong>${esc(g.name)}</strong><small>${g.songs.length} songs · ${records.length} albums</small></button>`;
-    }).join('')}</div>${all.length?'':'<p class="empty">Connect a library with genre tags on songs or albums.</p>'}`;
+    }).join('')}</div>${all.length?'':'<p class="empty">Connect a library with genre tags on songs or albums.</p>'}`);
+  }
+  let refreshing=false;
+  async function refreshTV(){
+    if(refreshing||needConnection())return;
+    refreshing=true;
+    const session=auth;
+    $('#main [data-refresh-tv]').disabled=true;
+    collection=null;
+    try{await loadLibrary()}
+    catch(e){if(session===auth){toast(e.message);if(view==='videos'&&!$('#search').value.trim())renderVideos()}}
+    finally{refreshing=false;const b=$('#main [data-refresh-tv]');if(b)b.disabled=false}
   }
   let collection=null,filter='all',query='',artistFilter='',limit=36;
   function videos(){
@@ -145,7 +158,6 @@ const Saga26=(()=>{
     });
     return pool.concat(items.filter(v=>!used.has(v.Id)));
   }
-  const channelsDescription=['Rock & alternative','Metal','Soundtracks & film scores','Before 2000','Concerts & live sessions','Your own rules'];
   function videoCard(item,position=0){
     const {video,Id}=item;
     return `<article class="clip-card"><button data-watch="${esc(Id)}"><span class="clip-thumb">▷${videoThumbnailHtml(video)}${position?`<em>Resume · ${time(position)}</em>`:''}</span>
@@ -162,22 +174,33 @@ const Saga26=(()=>{
     const items=videos(),lists=read('lists',[]),resume=read('resume',{}),main=$('#main');
     const artists=[...new Set(items.flatMap(v=>[...(v.Artists||[]),C.artist(v.song||v)]).filter(Boolean))].sort();
     const option=(id,name)=>`<option value="${esc(id)}" ${id===filter?'selected':''}>${esc(name)}</option>`;
-    main.innerHTML=`<div class="pageheading"><h1>Music Videos</h1><button class="chip" data-refresh-tv>Refresh</button></div>
-      <div class="sectionhead"><h2>Saga TV</h2><button data-config-tv>Edit My Channel</button></div>
-      <div class="stations">${C.channels.map((name,i)=>`<button data-station="${i}" style="--hue:${[4,260,197,35,327,145][i]}"><i>▶ &nbsp; CH 0${i+1}</i><b>${name}</b><small>${channelsDescription[i]}</small></button>`).join('')}</div>
+    const pool=channelPool(items),auto=C.stations(pool);
+    const custom=customChannels().map(r=>({name:r.name,items:pool.filter(item=>C.accepts(item,r))}));
+    main.innerHTML=pageHero({title:'Music Videos',lead:'Watch your library or tune in to Saga TV.',
+      meta:[items.length+' videos',artists.length+' artists',(auto.length+custom.length)+' channels']})+
+      pageBody(`<div class="chips"><button class="primary" data-config-tv>＋ Create channel</button><button class="chip" data-refresh-tv>Refresh</button></div>
+      <section id="tvStations"><div class="sectionhead"><h2>Saga TV</h2></div>
+      <div class="stations">${stationCards(auto)}</div>
+      ${!auto.length&&!collection.loading?'<p class="subtext">Automatic channels appear when a genre has at least three tracks.</p>':''}
+      ${custom.length?`<div class="sectionhead"><h2>Your channels</h2></div><div class="stations">${stationCards(custom,true)}</div>`:''}</section>
       ${collection.loading?'<p role="status">Loading Jellyfin music videos…</p>':''}
       ${collection.error?`<p role="alert">${esc(collection.error)} Use Refresh to retry.</p>`:''}
       <div class="sectionhead"><h2>Video library</h2><button data-new-list>＋ Video playlist</button></div>
       <div class="video-filters"><input id="videoFind" placeholder="Find a video" aria-label="Find a video" value="${esc(query)}">
       <select id="videoArtist" aria-label="Artist"><option value="">All artists</option>${artists.map(a=>`<option ${C.norm(a)===C.norm(artistFilter)?'selected':''}>${esc(a)}</option>`).join('')}</select>
       <select id="videoView" aria-label="Video collection">${option('all','Recently added')+option('resume','Continue watching')+option('live','Live & concerts')+lists.map((l,i)=>option('list'+i,l.name)).join('')}</select>
-      <button class="chip" id="watchAll">▶ Play all</button></div><div class="clip-grid" id="videoGrid"></div>`;
+      <button class="chip" id="watchAll">▶ Play all</button></div>${tileToolbar('videos',items.length)}<div class="cards tile-grid clip-grid" id="videoGrid" ${tileGridAttrs('videos')}></div>`);
+    $('#tvStations').onclick=e=>{
+      const b=e.target.closest('button');if(!b)return;
+      if(b.dataset.editTv!==undefined)configure(+b.dataset.editTv);
+      else if(b.dataset.tune)tune((b.dataset.tune==='custom'?custom:auto)[+b.dataset.number]);
+    };
     const draw=()=>{
       const list=lists.find((l,i)=>filter==='list'+i);
       const lookup=new Map(items.map(v=>[v.Id,v]));
       const subset=list?list.ids.map(id=>lookup.get(id)).filter(Boolean):items;
       const shown=subset.filter(v=>(!artistFilter||[...(v.Artists||[]),C.artist(v.song||v)].some(a=>C.norm(a)===C.norm(artistFilter)))&&
-        C.norm(v.Name+' '+C.artist(v)).includes(C.norm(query))&&(filter!=='live'||C.accepts(v,4))&&(filter!=='resume'||resume[v.Id]>0));
+        C.norm(v.Name+' '+C.artist(v)).includes(C.norm(query))&&(filter!=='live'||C.isLive(v))&&(filter!=='resume'||resume[v.Id]>0));
       $('#videoGrid').innerHTML=shown.slice(0,limit).map(v=>videoCard(v,resume[v.Id])).join('')+
         (shown.length>limit?'<button class="chip" id="moreVideo">Show more</button>':'')||
         '<p class="empty">No matching videos. Use Jellyfin Music Videos or link a video to a song.</p>';
@@ -206,35 +229,78 @@ const Saga26=(()=>{
       lists.splice(+b.dataset.deleteList,1);filter='all';done();
     });
   }
-  function configure(){
+  function customChannels(){
+    const saved=read('channels',null);
+    if(Array.isArray(saved))return saved;
+    const old=read('channel',null);
+    return old?[{...old,name:'My Channel'}]:[];
+  }
+  function stationCards(stations,custom=false){
+    return stations.map(({name,items},index)=>{
+      const hue=[...name].reduce((h,ch)=>(h*31+ch.charCodeAt(0))%360,0);
+      const videos=items.filter(item=>item.video).length;
+      return `<article class="station" style="--hue:${hue}">
+        <button class="station-play" data-tune="${custom?'custom':'auto'}" data-number="${index}" ${items.length?'':'disabled'}>
+        <i>${items.length?'▶':'—'} &nbsp; ${custom?'CUSTOM':'CH '+String(index+1).padStart(2,'0')}</i>
+        <b>${esc(name)}</b><small>${items.length?items.length+' tracks · '+videos+' videos':'No matches · edit rules'}</small></button>
+        ${custom?`<button class="station-edit" data-edit-tv="${index}" aria-label="Edit ${esc(name)}">Edit</button>`:''}</article>`;
+    }).join('');
+  }
+  function configure(index=-1){
     if(needConnection())return;
-    const r=read('channel',{});
-    modal(`<h2>My Channel</h2><form id="tvRules">
-      <label>Genre contains<input name="genre" value="${esc(r.genre)}" placeholder="Any genre"></label>
+    const session=auth,channels=customChannels(),r=channels[index]||{},pool=channelPool(videos());
+    modal(`<h2>${index<0?'New channel':'Edit channel'}</h2><form id="tvRules">
+      <label>Channel name<input required maxlength="54" name="title" value="${esc(r.name)}" placeholder="Night drive"></label>
+      <label>Genre contains<input name="genre" value="${esc(r.genre)}" list="tvTags" placeholder="Any genre"></label>
+      <datalist id="tvTags">${[...new Set(pool.flatMap(item=>item.Genres||[]))].sort().map(g=>`<option value="${esc(g)}"></option>`).join('')}</datalist>
       <label>Artist contains<input name="artist" value="${esc(r.artist)}" placeholder="Any artist"></label>
       <div class="studio-pair"><label>From year<input name="from" type="number" min="1" max="9999" value="${esc(r.from)}"></label>
       <label>Until year<input name="to" type="number" min="1" max="9999" value="${esc(r.to)}"></label></div>
       <label class="shelf-check"><input name="only" type="checkbox" ${r.only?'checked':''}> Videos only</label>
-      <button class="primary">Save channel</button></form>`);
-    $('#tvRules').onsubmit=e=>{
-      e.preventDefault();const rules=Object.fromEntries(new FormData(e.target));
-      if(rules.from&&rules.to&&+rules.from>+rules.to)return toast('Check the year range.');
-      if(save('channel',rules))dialog.close();
+      <label class="shelf-check"><input name="live" type="checkbox" ${r.live?'checked':''}> Live performances only</label>
+      <p class="subtext" role="status" id="tvMatches"></p>
+      <div class="chips"><button class="primary">Save channel</button>${index<0?'':'<button type="button" class="chip" id="tvDelete">Delete</button>'}</div></form>`);
+    const form=$('#tvRules'),status=$('#tvMatches');
+    function values(){
+      const {title, ...rules}=Object.fromEntries(new FormData(form));
+      return {...rules,name:title.trim(),genre:rules.genre.trim(),artist:rules.artist.trim()};
+    }
+    function commit(){
+      if(session!==auth)return dialog.close();
+      if(save('channels',channels)){dialog.close();if(view==='videos')renderVideos()}else status.textContent='Could not save channels on this device.';
+    }
+    form.oninput=()=>{
+      const rules=values();
+      status.textContent=pool.filter(item=>C.accepts(item,rules)).length+' matching tracks';
+    };
+    form.oninput();
+    form.onsubmit=e=>{
+      e.preventDefault();const rules=values();
+      if(!rules.name)return status.textContent='Enter a channel name.';
+      if(channels.some((c,i)=>i!==index&&C.norm(c.name)===C.norm(rules.name)))return status.textContent='This name is already in use.';
+      if(rules.from&&rules.to&&+rules.from>+rules.to)return status.textContent='Check the year range.';
+      if(index<0)channels.push(rules);else channels[index]=rules;
+      commit();
+    };
+    if(index>=0)$('#tvDelete').onclick=e=>{
+      if(e.currentTarget.textContent!=='Confirm delete'){e.currentTarget.textContent='Confirm delete';return}
+      channels.splice(index,1);commit();
     };
   }
-  function tune(number,name){
-    if(needConnection())return;
-    if(collection?.loading){
-      const state=collection,page=view;
-      toast('Loading channel…');
-      return state.task.then(()=>{if(collection===state&&auth===state.session&&page===view&&!live)tune(number,name)});
-    }
-    const rules=read('channel',{});
-    const pool=channelPool(videos()).filter(item=>name?item.Genres?.some(g=>C.norm(g)===C.norm(name)):C.accepts(item,number,rules));
+  function tune(station){
+    if(needConnection()||!station)return;
+    const pool=station.items.slice();
     for(let i=pool.length-1;i>0;i--){
       const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];
     }
-    broadcast(pool,name||C.channels[number],true);
+    broadcast(pool,station.name,true);
+  }
+  async function tuneGenre(name){
+    if(needConnection())return;
+    videos();const state=collection;
+    if(state.loading){toast('Loading channel…');await state.task}
+    if(collection!==state||auth!==state.session||view!=='genres'||genre!==name||live)return;
+    tune({name,items:channelPool(videos()).filter(item=>item.Genres?.some(g=>C.norm(g)===C.norm(name)))});
   }
   let live=null;
   function broadcast(list,station,channel){
@@ -372,14 +438,10 @@ const Saga26=(()=>{
     if(d.versions)manage(indexOfSongs().byId.get(d.versions)||currentList.find(s=>s.Id===d.versions)||(current?.Id===d.versions?current:null));
     if(d.compare)compare(d.compare);
     if(d.genre!==undefined){genre=d.genre;render();window.scrollTo(0,0)}
-    if(d.genreTv!==undefined){
-      if(!collection||collection.session!==auth)videos();
-      tune(null,genre);
-    }
+    if(d.genreTv!==undefined)tuneGenre(genre);
     if(d.artistVideos){artistFilter=d.artistVideos;query='';filter='all';view='videos';render()}
-    if(d.refreshTv!==undefined){collection=null;renderVideos()}
+    if(d.refreshTv!==undefined)refreshTV();
     if(d.watch){endPreview();broadcast(videos().filter(v=>v.Id===d.watch),'Saga TV',false)}
-    if(d.station!==undefined)tune(+d.station);
     if(d.configTv!==undefined)configure();
     if(d.videoList||d.newList!==undefined)editList(d.videoList);
     if(button.id==='versionsNow')manage(current);

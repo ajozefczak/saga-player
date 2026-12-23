@@ -264,7 +264,7 @@ function render(){
   render.capture?.();
   $('#main').classList.toggle('listening-room-page',view==='room'&&!$('#search').value.trim());
   $('#main').classList.toggle('artist-page',view==='artist'&&!$('#search').value.trim());
-  $('#main').classList.toggle('release-page',!!$('#search').value.trim()||['album','playlist','care','import','songs','person','favorites','albums','artists','queue','shelf','search','mixes','journal'].includes(view));
+  $('#main').classList.toggle('release-page',!!$('#search').value.trim()||['album','playlist','care','import','songs','person','favorites','albums','artists','queue','shelf','search','mixes','journal','genres','videos','canvas'].includes(view));
   if($('#search').value.trim()||view==='search'){renderAdvancedSearch();return}
   if(view==='videos')return Saga26.renderVideos();
   if(view==='genres')return Saga26.renderGenres();

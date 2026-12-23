@@ -50,20 +50,38 @@ const SagaCatalog=(()=>{
     }
     return {group:s=>groups.get(root(s.Id))||[s],pick:s=>picks.get(root(s.Id)),collapse,byId};
   }
-  const channels=['Saga Rock','Saga Metal','Saga Cinema','Saga Classics','Saga Live','My Channel'];
-  function accepts(item,channel,rules={}){
-    const tags=norm(item.Genres?.join(' ')),year=Number(item.ProductionYear);
-    switch(channel){
-      case 0:return /rock|alternative|grunge|punk/.test(tags);
-      case 1:return /metal/.test(tags);
-      case 2:return /soundtrack|film score|cinema|movie score|film music|\bost\b/.test(tags);
-      case 3:return year>0&&year<2000;
-      case 4:return /\b(live|concert|unplugged|festival)\b/i.test([item.Name,item.Album,tags].join(' '));
-      case 5:return (!rules.genre||tags.includes(norm(rules.genre)))&&
-        (!rules.artist||norm((item.Artists||[]).join(' ')+' '+artist(item)).includes(norm(rules.artist)))&&
-        (!rules.from||year>=Number(rules.from))&&(!rules.to||year<=Number(rules.to))&&(!rules.only||!!item.video);
-      default:return false;
+  function isLive(item){
+    return /\b(live|concert|unplugged|festival)\b/i.test([item.Name,item.Album,...(item.Genres||[])].join(' '));
+  }
+  function accepts(item,rules={}){
+    const year=Number(item.ProductionYear);
+    return (!rules.genre||item.Genres?.some(g=>norm(g).includes(norm(rules.genre))))&&
+      (!rules.artist||norm([...(item.Artists||[]),artist(item),artist(item.song||item)].join(' ')).includes(norm(rules.artist)))&&
+      (!rules.from||year>=Number(rules.from))&&(!rules.to||year<=Number(rules.to))&&
+      (!rules.only||!!item.video)&&(!rules.live||isLive(item));
+  }
+  // Fold related subgenres, but keep unfamiliar tags as first-class stations.
+  function family(tag){
+    const label=String(tag||'').trim().replace(/\s+/g,' ');
+    if(/\bmetal\b|metalcore/i.test(label))return 'Metal';
+    if(/\brock\b/i.test(label))return 'Rock';
+    if(/\bsoundtrack|film score|movie score|\bost\b/i.test(label))return 'Cinema';
+    return label.replace(/^\p{L}/u,c=>c.toUpperCase());
+  }
+  function stations(pool){
+    const groups=new Map();
+    for(const item of pool){
+      const seen=new Set();
+      for(const tag of item.Genres||[]){
+        const name=family(tag),id=norm(name);
+        if(!id||seen.has(id))continue;
+        seen.add(id);
+        if(!groups.has(id))groups.set(id,{name:'Saga '+name,items:[]});
+        groups.get(id).items.push(item);
+      }
     }
+    return [...groups.values()].filter(g=>g.items.length>=3)
+      .sort((a,b)=>b.items.length-a.items.length||a.name.localeCompare(b.name)).slice(0,8);
   }
   function withAlbum(s,album){
     return {...s,Genres:s.Genres?.length?s.Genres:album?.Genres||[],ProductionYear:s.ProductionYear||album?.ProductionYear};
@@ -82,5 +100,5 @@ const SagaCatalog=(()=>{
     for(const s of songs)add(s,withAlbum(s,lookup.get(s.AlbumId)).Genres,'song');
     return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name));
   }
-  return {norm,artist,key,title,version,relations,genres,channels,accepts,withAlbum};
+  return {norm,artist,key,title,version,relations,genres,stations,isLive,accepts,withAlbum};
 })();

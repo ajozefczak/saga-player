@@ -33,7 +33,7 @@ Gesture regression checks: `node --test tests/test_room_gesture.cjs`.
 ## New in 2.6
 
 - **Song Relationships** groups alternate recordings. Link covers, separate false matches, pick a preferred recording for Your Sagas or compare versions.
-- **Music Videos & Saga TV** browses Jellyfin music videos and linked clips, with local video playlists, resume and six channels.
+- **Music Videos & Saga TV** browses Jellyfin music videos and linked clips, with local video playlists, resume, automatic genre channels and custom stations.
 - **Genres** turns library tags into illustrated collections with song playback and an on-demand TV channel.
 
 ## New in 2.5
