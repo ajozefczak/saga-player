@@ -3,9 +3,12 @@
   const api=()=>window.pywebview?.api;
   let busy=false;
   async function check(expected){
-    if(busy)return;
     const status=$('#updateStatus'),button=$('#updateCheck');
     if(!status||!button)return;
+    if(busy){
+      status.textContent='An update check is already running. Try again shortly.';
+      return;
+    }
     busy=true;button.disabled=true;
     status.textContent=expected?'Downloading and verifying the Windows build…':'Checking main on GitHub…';
     try{
@@ -23,11 +26,6 @@
     finally{button.disabled=false;busy=false}
   }
   document.addEventListener('click',e=>{
-    if(!e.target.closest('#sagaUpdates'))return;
-    modal(`<h2>Saga updates</h2><p>Windows · main branch</p>
-      <p>Updates are downloaded from the public Saga GitHub releases. No sign-in required.</p>
-      <p id="updateStatus" role="status"></p><button class="chip" id="updateCheck">Check for updates</button>`);
-    $('#updateCheck').onclick=()=>check();
-    check();
+    if(e.target.closest('#updateCheck'))check();
   });
 })();

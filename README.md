@@ -13,7 +13,7 @@ Add a separate Jellyfin video library for shows, then select **Concerts → Conc
 
 GitHub Actions tests and packages main. Download **Saga-Windows.zip** from the [public prereleases](https://github.com/ajozefczak/saga-player/releases), extract the whole archive into a writable location outside your source checkout and run Saga/Saga.exe. Builds before 2.7 may still require GitHub CLI to update; you can install the public ZIP instead.
 
-In 2.7, open **Settings & themes → Saga updates**. No GitHub login or CLI required. Check the revision and size, finish active imports, then choose **Install & restart**. The updater checks the current main workflow result, release asset size and SHA-256 digest and bundled revision, and stages files beside the application. It replaces Saga.exe, Run-Saga.cmd, revision.txt and _internal after exit. Keep custom files outside _internal. On replacement failure or an immediate nonzero exit it attempts rollback. See %APPDATA%\\Saga\\update.log for recovery information. If needed, extract a fresh successful artifact. Settings and WebView data remain in the user profile.
+In 2.7, open **Settings → Updates**. No GitHub login or CLI required. Check the revision and size, finish active imports, then choose **Install & restart**. The updater checks the current main workflow result, release asset size and SHA-256 digest and bundled revision, and stages files beside the application. It replaces Saga.exe, Run-Saga.cmd, revision.txt and _internal after exit. Keep custom files outside _internal. On replacement failure or an immediate nonzero exit it attempts rollback. See %APPDATA%\\Saga\\update.log for recovery information. If needed, extract a fresh successful artifact. Settings and WebView data remain in the user profile.
 
 ## Startup diagnostics
 
@@ -66,7 +66,7 @@ Gesture regression checks: `node --test tests/test_room_gesture.cjs`.
 - **Music video fills the window.** Opening a music video expands Now Playing and the video takes all the free space between the toolbar and the playback controls. Double-click the video for full screen.
 - **Video thumbnails.** The *Music video* card in the right-hand Now Playing panel shows a thumbnail: Jellyfin artwork (Primary, Thumb or Backdrop) when the video has it, otherwise a frame from the video itself, also for local files. The video picker shows thumbnails too.
 - **Clickable credits.** In an album's credits (and in the Now Playing panel) choose a producer, composer or musician to open their page: every recording and release in your collection with their name, their roles, and Play / Shuffle. This uses Jellyfin's person metadata, so it only finds what your files or Jellyfin metadata contain; performer and album-artist names are matched too.
-- **Smooth pause and resume.** Settings & themes → *Smooth pause*: a short fade-out when you pause and a gentle fade-in when you resume (Short, Medium or Long). Off by default. Works for the play button, Space, media keys, the tray and the mini player.
+- **Smooth pause and resume.** Settings → Playback → *Smooth pause*: a short fade-out when you pause and a gentle fade-in when you resume (250, 500 or 900 ms). Off by default. Works for the play button, Space, media keys, the tray and the mini player.
 - **Multiple monitors.** Saga remembers where the main window (including maximized) and the mini player were. If that monitor is gone at the next start, or is disconnected while Saga runs, the windows are moved onto a connected screen instead of staying out of reach.
 
 ## New in 2.1

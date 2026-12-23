@@ -16,8 +16,14 @@ async function togglePlayerFullscreen(){
  try{await document.documentElement.requestFullscreen();playerOwnsFullscreen=true;if(!player.classList.contains('expanded')){playerOwnsFullscreen=false;await document.exitFullscreen()}}catch{toast('Browser full screen is unavailable. Now Playing still fills this window.')}
  finally{playerFullscreenPending=false;updatePlayerFullscreenButton()}
 }
-$('#warmTheme').onclick=()=>{nowPlayingPrefs.warm=!nowPlayingPrefs.warm;saveNowPlayingPrefs();applyNowPlayingPrefs()};
-$('#idleControls').onclick=()=>{nowPlayingPrefs.idle=!nowPlayingPrefs.idle;saveNowPlayingPrefs();applyNowPlayingPrefs()};
+function togglePlayerAppearance(key){
+ nowPlayingPrefs[key]=!nowPlayingPrefs[key];
+ saveNowPlayingPrefs();
+ applyNowPlayingPrefs();
+ return nowPlayingPrefs[key];
+}
+$('#warmTheme').onclick=()=>togglePlayerAppearance('warm');
+$('#idleControls').onclick=()=>togglePlayerAppearance('idle');
 $('#playerFullscreen').onclick=togglePlayerFullscreen;
 for(const name of ['pointermove','keydown','focusin','wheel'])player.addEventListener(name,wakePlayerControls,{passive:true});
 player.addEventListener('pointerdown',()=>{playerPointerDown=true;wakePlayerControls()},{passive:true});

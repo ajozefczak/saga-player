@@ -103,7 +103,7 @@ function openEqualizer(){
  $('#eqPreamp').oninput=e=>{eqPrefs.preamp=eqNumber(Number(e.target.value),-12,0);$('#eqPreampValue').textContent=eqDb(eqPrefs.preamp);e.target.setAttribute('aria-valuetext',eqDb(eqPrefs.preamp));update()};
  $('#eqHeadroom').onchange=e=>{eqPrefs.headroom=e.target.checked;update()};
  $('#eqReset').onclick=()=>{eqPrefs.bands=[...eqPresets.Flat];eqPrefs.preamp=0;eqPrefs.headroom=true;update();openEqualizer()};
- $('#eqSettings').onclick=openThemeSettings;$('#eqDone').onclick=()=>dialog.close();refreshEqualizerStatus();
+ $('#eqSettings').onclick=()=>openSettings('playback');$('#eqDone').onclick=()=>dialog.close();refreshEqualizerStatus();
 }
 document.addEventListener('click',e=>{if(e.target.closest('#settingsEqualizer, #playerEqualizer'))openEqualizer()});
 refreshEqualizerStatus();

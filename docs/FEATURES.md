@@ -73,7 +73,7 @@ Expand Now Playing and choose **Music video**. Search your Jellyfin MusicVideo/V
 - In Video audio mode, Jellyfin video playback is reported for linked server videos; the song’s listening journal is paused. Synced video with song audio continues normal song reporting.
 
 ## Application themes
-Open **Settings & themes** in the sidebar or the ◐ button in the header to choose Forest (original), Ember (warm copper), Frost (blue), Amethyst (violet), or Midnight (muted navy). Each card applies immediately to navigation, album/playlist pages, dialogs, and the player without restarting playback. The choice is stored in this browser and restored before the interface loads. Selecting an application theme turns off the optional Now Playing Warm theme override; it can be enabled again separately.
+Open **Settings** using the gear in the sidebar or header. Under **Layout**, customize Sanctuary or set the sidebar width and icons-only mode. **Jellyfin** manages your server and concert library. **Updates** checks for a new build on Windows. Use **Appearance** to choose Forest (original), Ember (warm copper), Frost (blue), Amethyst (violet), or Midnight (muted navy). Each card applies immediately to navigation, album/playlist pages, dialogs, and the player without restarting playback. The choice is stored in this browser and restored before the interface loads. Selecting an application theme turns off the optional Now Playing Warm theme override; it can be enabled again separately.
 
 
 ## Album shelf, Library care and playlist sequencing
@@ -88,7 +88,7 @@ Validation includes VM regression checks for selection movement, distinct playli
 
 
 ## Equalizer
-Open Settings & themes → Equalizer, or Equalizer in expanded Now Playing. Enable it to adjust ten bands (31 Hz–16 kHz), choose Flat, Bass boost, Treble boost, Vocal, Rock or Acoustic, and adjust the preamp. Reset to flat clears the curve and preamp; switching off retains your curve. Settings persist in this browser. Automatic headroom measures the combined EQ curve and reduces output by its peak boost plus a 1 dB margin.
+Open Settings → Playback → Equalizer, or Equalizer in expanded Now Playing. Enable it to adjust ten bands (31 Hz–16 kHz), choose Flat, Bass boost, Treble boost, Vocal, Rock or Acoustic, and adjust the preamp. Reset to flat clears the curve and preamp; switching off retains your curve. Settings persist in this browser. Automatic headroom measures the combined EQ curve and reduces output by its peak boost plus a 1 dB margin.
 
 EQ processes song audio, including Song audio + synced video; a video's own soundtrack stays unprocessed. First activation may briefly reload the current stream at its saved position. Jellyfin streams need CORS permission for browser audio processing. If processing fails, Saga disables EQ and retries normal audio while preserving the playback queue and volume. Unsupported browsers keep normal playback.
 
@@ -100,9 +100,9 @@ Artist information and credits come from Jellyfin; missing metadata is shown hon
 
 
 ## Playback inspector and cover colors
-Open Playback inspector from Settings & themes, Audio info in the playback bar, the info button in the side panel, or Playback info in expanded Now Playing. It separates Jellyfin's source codec/container, audio bitrate, sample rate, bit depth and channels from the current playback route and EQ state. Source versions are matched using the current device's session when available. Missing values stay “Not reported”; MP3's 192 kbps target is labeled as requested rather than measured. Browser processing sample rate is shown separately and does not claim to be the audio device's output format. Refresh fetches updated server metadata; track/mode changes invalidate old responses. A local video's unexposed codec details remain unknown, and its audio bypasses EQ.
+Open Playback inspector from Settings → Playback, Audio info in the playback bar, the info button in the side panel, or Playback info in expanded Now Playing. It separates Jellyfin's source codec/container, audio bitrate, sample rate, bit depth and channels from the current playback route and EQ state. Source versions are matched using the current device's session when available. Missing values stay “Not reported”; MP3's 192 kbps target is labeled as requested rather than measured. Browser processing sample rate is shown separately and does not claim to be the audio device's output format. Refresh fetches updated server metadata; track/mode changes invalidate old responses. A local video's unexposed codec details remain unknown, and its audio bypasses EQ.
 
-Artwork colors are on by default and can be toggled in Settings & themes or expanded Now Playing. Saga samples the current cover locally and subtly tints only the player and side panel. Your chosen theme supplies text, controls, and the fallback when artwork is missing, unreadable, or blocked by CORS. Warm Now Playing mode takes precedence for the expanded player. Color settings are remembered in this browser.
+Artwork colors are on by default and can be toggled in Settings → Appearance or expanded Now Playing. Saga samples the current cover locally and subtly tints only the player and side panel. Your chosen theme supplies text, controls, and the fallback when artwork is missing, unreadable, or blocked by CORS. Warm Now Playing mode takes precedence for the expanded player. Color settings are remembered in this browser.
 
 The side-panel artist image has its own foreground layer, fixing the inherited negative stacking order. An unavailable backdrop retries the artist's primary image; if both fail, a compact unavailable message replaces the empty image area.
 
