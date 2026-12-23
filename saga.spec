@@ -2,7 +2,7 @@
 import os
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
-datas = [("web", "web"), ("assets", "assets")]
+datas = [("web", "web"), ("assets", "assets"), ("update.ps1", ".")]
 binaries = []
 hiddenimports = collect_submodules("yt_dlp") + collect_submodules("mutagen") + ["webview.platforms.edgechromium"]
 

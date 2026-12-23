@@ -278,6 +278,13 @@ class MainBridge:
     def __init__(self, shell: Shell) -> None:
         self._shell = shell
 
+    def saga_update(self, expected=None) -> dict:
+        from saga import updates
+        result = updates.request(expected)
+        if result.get("restart"):
+            threading.Timer(0.5, self._shell.quit).start()
+        return result
+
     def pick_folder(self) -> str | None:
         import webview
         result = self._shell._main.create_file_dialog(webview.FOLDER_DIALOG, directory=config.load()["music_dir"])

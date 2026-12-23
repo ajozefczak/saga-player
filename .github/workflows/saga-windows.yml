@@ -1,0 +1,45 @@
+name: Saga Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: saga-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test web player
+        shell: pwsh
+        run: |
+          $tests = Get-ChildItem tests/test_*.cjs
+          node --test $tests.FullName
+      - name: Build and test Windows player
+        shell: pwsh
+        run: |
+          ./build.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Path bundle
+          Move-Item release/Saga bundle/Saga
+          Set-Content bundle/Saga/revision.txt $env:GITHUB_SHA -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Saga-Windows
+          path: bundle/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

@@ -5,6 +5,14 @@ A Norse-inspired music front end for Jellyfin, now a standalone Windows app with
 **Status: experimental.** A Windows startup crash has been reported and is still under investigation. Startup diagnostics and persistent launchers are included; this source snapshot is not a verified stable Windows release.
 Feature documentation for the player itself (queue, lyrics, equalizer, Listening Room, library care…) is in [docs/FEATURES.md](docs/FEATURES.md).
 
+## Windows updates from main
+
+GitHub Actions → **Saga Windows** tests and builds each push to main. For the first install, open a successful run and download **Saga-Windows** under Artifacts. Extract the entire ZIP into a writable location and run Saga/Saga.exe. Use a separate folder for the first install, not your source checkout. If a package has expired after 30 days, rerun the workflow on main.
+
+For private repository access install GitHub CLI once (`winget install --id GitHub.cli -e`), reopen the terminal and run `gh auth login --hostname github.com --web` with an account that can read this repo and Actions. Restart Saga after installing the CLI. The updater uses gh directly, not a token in the frontend.
+
+Open **Settings & themes → Saga updates**. Check the revision and size, then choose **Install & restart**. The check is manual. Finish any imports first. The updater accepts only a successful build of the current main SHA, checks GitHub's artifact digest and the bundled revision, and stages files beside the application. It replaces Saga.exe, Run-Saga.cmd, revision.txt and _internal after exit. Keep custom files outside _internal. On replacement failure or an immediate nonzero exit it attempts rollback. See %APPDATA%\\Saga\\update.log for recovery information. If needed, extract a fresh successful artifact. Settings and WebView data remain in the user profile.
+
 ## Startup diagnostics
 
 Build with `Build-Saga.cmd` (or `Build-Saga.cmd -Diagnostic` for a console build). It keeps the console open and writes `build.log` beside the sources. The build stops if dependency installation fails.
