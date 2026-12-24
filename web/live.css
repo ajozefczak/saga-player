@@ -15,7 +15,8 @@
 .gig-poster{width:24%;max-width:235px;box-shadow:0 12px 30px #0006;border-radius:8px}
 .gig-row{display:flex;align-items:center;gap:10px;padding:12px 4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 .gig-row button{font-size:12px}
-.gig-row button:first-child{display:flex;align-items:center;gap:16px;text-align:left;font-size:15px;flex:1 1 200px;overflow-wrap:anywhere}
+.gig-row button:first-child{display:grid;grid-template-columns:3ch minmax(0,1fr);font-variant-numeric:tabular-nums;align-items:center;gap:16px;text-align:left;font-size:15px;flex:1 1 200px;overflow-wrap:anywhere}
+.page-content:has(> .gig-row img) > .gig-row button:first-child{grid-template-columns:80px minmax(0,1fr)}
 .gig-row button:hover,.gig-list summary:hover{color:var(--green)}
 .gig-row img{width:80px;aspect-ratio:16/9;object-fit:cover;border-radius:5px}
 .gig-photos{display:flex;overflow:auto;gap:12px;margin-bottom:24px}
