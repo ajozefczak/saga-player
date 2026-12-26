@@ -83,25 +83,57 @@ function showMusicVideo(){
  musicVideo.onerror=()=>{if(serial!==videoSerial)return;const own=videoControlsActive(),playing=!musicVideo.paused;if(own){reportMusicVideo('Stopped');videoMode='song';musicVideo.pause();restoreSongFromVideo(playing);updateVideoMode();report('')}$('#videoAudioSwitch').disabled=true;videoStatus('Cannot play this video. Check Jellyfin access and use a browser-compatible video (usually H.264/AAC MP4 or WebM). Choose another video or retry.');$('#videoResume').hidden=false};
  if(link.kind==='local'){videoObjectUrl=URL.createObjectURL(link.file);musicVideo.src=videoObjectUrl}else musicVideo.src=musicVideoUrl(link,auth);musicVideo.load();
 }
+// Each query owns its result nodes. Late replies cannot replace a newer search.
+function bindMediaSearch(input,host,song,link,{recordings,canvas=false}={}){
+ const session=auth;
+ let timer;
+ function search(delay=0){
+  clearTimeout(timer);
+  host.replaceChildren();host.scrollTop=0;
+  const query=input.value.trim();
+  if(!query&&!canvas)return;
+  function group(title,cls){
+   const section=document.createElement('section'),out=document.createElement('div');
+   const heading=document.createElement('h3');heading.textContent=title;out.className=cls;
+   section.append(heading,out);host.append(section);return out;
+  }
+  if(recordings)group('Songs','song-matches').innerHTML=recordings(query);
+  const videos=group(recordings?'Music videos · set as linked video':'Music videos','video-results');
+  videos.textContent='Searching Jellyfin…';
+  if(!canvas)SagaLive.pickPart(group('Concert parts','part-results'),song,recordings?null:link,query);
+  timer=setTimeout(async()=>{
+   if(!videos.isConnected||session!==auth)return;
+   try{
+    const data=await api('/Items',{query:{UserId:session.user,Recursive:true,IncludeItemTypes:'MusicVideo,Video',
+     MediaTypes:'Video',SearchTerm:query,Limit:50,SortBy:'SortName',Fields:'ImageTags',EnableImageTypes:'Primary,Thumb,Backdrop'}});
+    if(!videos.isConnected||session!==auth)return;
+    await SagaLive.load();
+    if(!videos.isConnected||session!==auth)return;
+    const items=(data.Items||[]).filter(v=>!SagaLive.find(v.Id));
+    videos.innerHTML=items.length?items.map((v,i)=>`<button type="button" data-video-result="${i}"><span class="video-result-thumb" aria-hidden="true">${v.ImageTags?.Primary||v.ImageTags?.Thumb?`<img data-video-thumb="${v.ImageTags?.Primary?'Primary':'Thumb'}" data-video-no-frame data-video-id="${esc(v.Id)}" loading="lazy" src="${esc(videoImageUrl(v.Id,v.ImageTags?.Primary?'Primary':'Thumb',session))}" alt="">`:''}<span>▷</span></span><span class="video-result-text"><b>${esc(v.Name)}</b><small>${esc(v.Artists?.join(', ')||v.Type||'Video')}${v.RunTimeTicks?' · '+time(v.RunTimeTicks/1e7):''}</small></span></button>`).join('')+(data.TotalRecordCount>50?'<p>Showing 50 matches. Refine your search.</p>':''):'';
+    videos.onclick=e=>{
+     const b=e.target.closest('[data-video-result]');
+     if(!b||session!==auth)return;
+     const v=items[Number(b.dataset.videoResult)];
+     if(v)link({kind:'jellyfin',id:v.Id,name:v.Name});
+    };
+   }catch{videos.textContent='Could not search Jellyfin videos. Check your connection and retry.'}
+  },delay);
+ }
+ input.oninput=()=>search(300);
+ search();
+ return search;
+}
 function chooseMusicVideo(onPick,target=current){
  const forCanvas=typeof onPick==='function';
  if(!target||needConnection()){if(!target)toast('Play a song first.');return}const song=target,session=auth,existing=linkedVideo(song,session);
- modal(`<h2>${forCanvas?'Choose Canvas video':'Music video'}</h2><p>${forCanvas?'Select a clip source for':'Link a video to'} <b>${esc(song.Name)}</b>. ${forCanvas?'This does not replace the linked music video.':'Jellyfin links and timing are remembered in this browser for this account.'}</p>${forCanvas?'':'<details id="videoParts"><summary class="chip">Link concert part</summary>'+SagaLive.partSearch()+'</details>'}<form id="videoSearchForm"><label for="videoSearch">Search Jellyfin videos</label><div class="video-search-row"><input id="videoSearch" value="${esc(song.Name)}" maxlength="150"><button class="chip">Search</button></div></form><div id="videoResults" class="video-results" role="status"></div><label for="localVideoFile">Or choose a video file</label><input id="localVideoFile" type="file" accept="video/*,.mp4,.webm,.m4v,.ogv"><p>Local files stay on this device and must be selected again after reloading. Use a browser-compatible MP4 or WebM.</p><p id="videoPickerStatus" role="status"></p>${existing&&!forCanvas?'<button class="chip" id="unlinkVideo">Unlink current video</button>':''}`);
- const results=$('#videoResults'),status=$('#videoPickerStatus');let request=0;
+ modal(`<h2>${forCanvas?'Choose Canvas video':'Music video'}</h2><p>${forCanvas?'Select a clip source for':'Link a video to'} <b>${esc(song.Name)}</b>. ${forCanvas?'This does not replace the linked music video.':'Jellyfin links and timing are remembered in this browser for this account.'}</p><form id="videoSearchForm"><label for="videoSearch">${forCanvas?'Search Jellyfin videos':'Search videos and concert parts'}</label><div class="video-search-row"><input id="videoSearch" value="${esc(song.Name)}" maxlength="150"><button class="chip">Search</button></div></form><div id="videoResults" class="media-matches" aria-live="polite"></div><p class="media-empty">No matches. Try another title or artist.</p><label for="localVideoFile">Or choose a video file</label><input id="localVideoFile" type="file" accept="video/*,.mp4,.webm,.m4v,.ogv"><p>Local files stay on this device and must be selected again after reloading. Use a browser-compatible MP4 or WebM.</p><p id="videoPickerStatus" role="status"></p>${existing&&!forCanvas?'<button class="chip" id="unlinkVideo">Unlink current video</button>':''}`);
+ const results=$('#videoResults'),status=$('#videoPickerStatus');
  const link=choice=>{if(forCanvas){if(auth!==session||target!==song){status.textContent="Track changed. Reopen Canvas.";return}onPick(choice);return}try{saveVideoLink(song,{...choice,offset:0},session);if(auth!==session||current?.Id!==song.Id){status.textContent='Video linked to '+song.Name+'. Play that song to watch it.';return}dialog.close();showMusicVideo()}catch(e){status.textContent='Could not save this link: '+e.message}};
- if(!forCanvas){
-  const parts=$('#videoParts');
-  parts.ontoggle=()=>{
-   if(!parts.open)return;
-   parts.querySelector('input').focus();
-   if(!parts.dataset.ready){parts.dataset.ready='1';SagaLive.pickPart(parts,song,link)}
-  };
- }
- const search=async()=>{const seq=++request;results.textContent='Searching Jellyfin…';try{const data=await api('/Items',{query:{UserId:session.user,Recursive:true,IncludeItemTypes:'MusicVideo,Video',MediaTypes:'Video',SearchTerm:$('#videoSearch').value.trim(),Limit:50,SortBy:'SortName',Fields:'ImageTags',EnableImageTypes:'Primary,Thumb,Backdrop'}});if(seq!==request||auth!==session||$('#videoResults')!==results)return;await SagaLive.load();if(seq!==request||auth!==session||$('#videoResults')!==results)return;const items=(data.Items||[]).filter(v=>!SagaLive.find(v.Id));results.innerHTML=items.length?items.map((v,i)=>`<button type="button" data-video-result="${i}"><span class="video-result-thumb" aria-hidden="true">${v.ImageTags?.Primary||v.ImageTags?.Thumb?`<img data-video-thumb="${v.ImageTags?.Primary?'Primary':'Thumb'}" data-video-no-frame data-video-id="${esc(v.Id)}" loading="lazy" src="${esc(videoImageUrl(v.Id,v.ImageTags?.Primary?'Primary':'Thumb',session))}" alt="">`:''}<span>▷</span></span><span class="video-result-text"><b>${esc(v.Name)}</b><small>${esc(v.Artists?.join(', ')||v.Type||'Video')}${v.RunTimeTicks?' · '+time(v.RunTimeTicks/1e7):''}</small></span></button>`).join('')+(data.TotalRecordCount>50?'<p>Showing 50 matches. Refine your search.</p>':''):'<p>No matching videos. Try another title, or choose a local file.</p>';results.onclick=e=>{const button=e.target.closest('[data-video-result]');if(!button)return;const v=items[Number(button.dataset.videoResult)];if(v)link({kind:'jellyfin',id:v.Id,name:v.Name})}}catch{if(seq===request&&$('#videoResults')===results)results.textContent='Could not search videos. Check your connection and library permissions, then retry.'}};
+ const search=bindMediaSearch($('#videoSearch'),results,song,link,{canvas:forCanvas});
  $('#videoSearchForm').onsubmit=e=>{e.preventDefault();if(auth!==session){status.textContent='Connection changed. Reopen the picker.';return}search()};
  $('#localVideoFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(!file.size||(!file.type.startsWith('video/')&&!/\.(mp4|m4v|webm|ogv|mkv)$/i.test(file.name))){status.textContent='Choose a nonempty video file.';return}link({kind:'local',file,name:file.name})};
  if(existing&&!forCanvas)$('#unlinkVideo').onclick=()=>{try{saveVideoLink(song,null,session);if(videoSong?.Id===song.Id)closeMusicVideo(true);dialog.close();toast('Video unlinked.')}catch(e){status.textContent=e.message}};
- search();
 }
 $('#musicVideoToggle').onclick=()=>videoOpen?closeMusicVideo(true):showMusicVideo();$('#videoChoose').onclick=chooseMusicVideo;$('#videoClose').onclick=()=>closeMusicVideo(true);$('#videoAudioSwitch').onclick=switchVideoAudio;
 $('#videoResume').onclick=()=>{if(musicVideo.error){showMusicVideo();return}$('#videoResume').hidden=true;videoBlocked=false;playMusicVideo()};

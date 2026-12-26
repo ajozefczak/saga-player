@@ -132,3 +132,10 @@ dialog:has(.gig-editor){width:min(90vw,850px);max-height:94vh;overflow:auto}
 .part-results .variant span{flex:1;min-width:0}
 .part-results .variant small{display:block;color:var(--muted)}
 .part-results .variant:disabled{opacity:.6}
+
+.media-matches{max-height:min(42vh,380px);overflow:auto;margin:12px 0}
+.media-matches section:has(>div:empty),.media-empty{display:none}
+.media-matches:has(section):not(:has(section>div:not(:empty)))+.media-empty{display:block}
+.media-matches section>h3{margin:0;color:var(--green);font-size:12px;font-weight:700;padding:10px 0 6px}
+.media-matches :is(.part-results,.video-results){max-height:none;overflow:visible;margin:0}
+.media-matches .song-matches button{width:100%}

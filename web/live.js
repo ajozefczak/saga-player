@@ -816,18 +816,18 @@ const SagaLive=(()=>{
     row.song=songId;delete row.offset;
     return persist(item,rows,false);
   }
-  async function pickPart(root,song,onPick){
-    const st=context(),input=root.querySelector('input'),out=root.querySelector('.part-results');
+  async function pickPart(out,song,onPick,query){
+    const st=context();
     out.textContent='Loading concerts…';
     await load();
-    if(st!==context()||!root.isConnected)return;
-    if(!st.data.library){out.textContent='Choose a concert library in Settings → Jellyfin.';return}
+    if(st!==context()||!out.isConnected)return;
+    if(!st.data.library){out.replaceChildren();return}
     if(st.error){out.textContent=st.error;return}
     const choices=st.items.flatMap(item=>searchableParts(item).map(r=>({
       item,r,key:C.norm([r.name,item.Name,artistOf(item),M.clock(r.start),...(r.aliases||[])].join(' '))
     })));
     function search(){
-      const words=C.norm(input.value).split(' ');
+      const words=C.norm(query).split(' ');
       const hits=choices.filter(c=>words.every(w=>c.key.includes(w)));
       let count=0;
       out.replaceChildren();
@@ -841,7 +841,7 @@ const SagaLive=(()=>{
           const action=b.disabled?'Linked':old?'Replace link':'＋ Link';
           b.innerHTML=`${art(item)}<span><b>${esc(r.name)}</b><small>${esc(item.Name)} · ${M.clock(r.start)}${r.bookmark?' · Bookmark':''}</small></span>${action}`;
           b.onclick=()=>{
-            if(st!==context()||!root.isConnected)return;
+            if(st!==context()||!out.isConnected)return;
             if(onPick)return onPick({...link(item),name:r.name+' · '+item.Name,segment:{start:r.start,end:r.end}});
             if(old&&b.dataset.confirm!=='yes'){
               b.dataset.confirm='yes';b.textContent='Replace the existing link for '+r.name+'? Click to confirm';return;
@@ -856,12 +856,8 @@ const SagaLive=(()=>{
         }
       }
       more();
-      if(!count)out.textContent=choices.length?'No matching parts. Try a concert or artist name.':'No concert parts. Add a setlist or bookmark first.';
     }
-    input.oninput=search;search();
-  }
-  function partSearch(){
-    return '<label>Link concert part<input type="search" placeholder="Search parts, concerts or artists"></label><div class="part-results"></div>';
+    search();
   }
   function linked(s){
     const st=context();
@@ -877,7 +873,7 @@ const SagaLive=(()=>{
     }
     return st.links.get(s.Id)||[];
   }
-  return {draw,load,refresh,find,search,tv,journal,linked,partButton,partSearch,pickPart,linkPart,localLists,
+  return {draw,load,refresh,find,search,tv,journal,linked,partButton,pickPart,linkPart,localLists,
     get route(){return route},set route(value){route=value||''},
     pins:()=>rail(context().data.pins.map(find).filter(Boolean),'Pinned concerts'),
     home:()=>continuing().length?'<div class="san-rail">'+continuing().slice(0,8).map(cardLive).join('')+'</div>':'',

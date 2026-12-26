@@ -49,19 +49,28 @@ const Saga26=(()=>{
       ${takes.length?'<button class="chip" data-live-explorer="'+esc(s.Id)+'">Live Performance Explorer</button>':''}
       ${takes.map((r,i)=>`<div class="version-row">${SagaLive.partButton(r)}<button data-remove-part="${i}">Unlink</button></div>`).join('')}
       <p>Click a recording to play or compare at the same relative position. ★ selects the version for Your Sagas.</p>
-      <label>Link a recording or cover<input id="versionQuery" placeholder="Search title, artist or album"></label>
-      <div id="versionResults"></div><div id="relationParts">${SagaLive.partSearch()}</div></div>`);
+      <label>Search songs, videos and concert parts<input type="search" id="versionQuery" value="${esc(s.Name)}" placeholder="Title, artist, album or concert"></label>
+      <div id="versionResults" class="media-matches" aria-live="polite"></div><p class="media-empty">No matches. Try another title or artist.</p></div>`);
     const host=$('.relations');
-    const parts=$('#relationParts');
-    parts.querySelector('input').onfocus=()=>{if(!parts.dataset.ready){parts.dataset.ready='1';SagaLive.pickPart(parts,s)}};
     host.querySelectorAll('[data-remove-part]').forEach(b=>b.onclick=()=>{
       if(idx.session===auth&&SagaLive.linkPart(takes[+b.dataset.removePart],null)){render();renderNowPanel();manage(s)}
     });
-    $('#versionQuery').oninput=e=>{
-      const q=C.norm(e.target.value);
-      $('#versionResults').innerHTML=q?songs.filter(x=>!ids.has(x.Id)&&C.norm([x.Name,C.artist(x),x.Album].join(' ')).includes(q)).slice(0,20)
-        .map(x=>`<button class="variant" data-link-song="${esc(x.Id)}">${itemLine(x)} ＋</button>`).join('')||'<p>No matching recordings.</p>':'';
-    };
+    bindMediaSearch($('#versionQuery'),$('#versionResults'),s,v=>{
+      if(idx.session!==auth)return;
+      const old=linkedVideo(s);
+      if(old&&(old.id!==v.id||old.segment)&&!confirm('Replace the linked video for '+s.Name+'?'))return;
+      try{
+        if(old?.id!==v.id||old.segment)saveVideoLink(s,{...v,offset:0},idx.session);
+        toast('Linked video: '+v.name);
+      }catch(e){toast(e.message)}
+    },{recordings:query=>{
+      const words=C.norm(query).split(' ');
+      return songs.filter(x=>{
+        if(ids.has(x.Id))return false;
+        const key=C.norm([x.Name,C.artist(x),x.Album].join(' '));
+        return words.every(w=>key.includes(w));
+      }).slice(0,20).map(x=>`<button class="variant" data-link-song="${esc(x.Id)}">${itemLine(x)} ＋</button>`).join('');
+    }});
     host.onclick=e=>{
       const b=e.target.closest('button');if(!b||idx.session!==auth)return;
       const {prefer,separate,linkSong}=b.dataset;

@@ -91,3 +91,27 @@ test('linked concert video keeps absolute start separate from the sync offset an
  video.currentTime=4300;vm.runInContext("videoMode='video';checkPartBounds()",ctx);
  assert.equal(video.currentTime,4100);assert.ok(ctx.advanced);
 });
+
+test('unified search keeps local matches when video results are empty or out of order',async()=>{
+ const pending=[],tasks=[];
+ function node(){
+  return {children:[],dataset:{},isConnected:true,append(...children){this.children.push(...children)},
+   replaceChildren(){for(const child of this.children){child.isConnected=false;child.replaceChildren()}this.children=[]}};
+ }
+ const ctx=vm.createContext({document:{addEventListener(){},createElement:node},listenToSongAudio(){},
+  $:()=>({addEventListener(){}}),auth:{user:'one'},setTimeout:fn=>tasks.push(fn),clearTimeout(){},
+  api:()=>new Promise(resolve=>pending.push(resolve)),esc:String,
+  SagaLive:{load:async()=>{},find:()=>null,pickPart:(out,song,link,q)=>{out.textContent='Concert '+q}}});
+ vm.runInContext(src('video'),ctx);
+ const input={value:'first'},host=node();
+ ctx.bindMediaSearch(input,host,{},()=>{},{recordings:q=>'Song '+q});
+ const first=tasks.shift()(),old=host.children[1].children[1];
+ input.value='second';input.oninput();
+ const second=tasks.shift()();
+ pending[1]({Items:[]});await second;
+ pending[0]({Items:[{Id:'v',Name:'first'}]});await first;
+ assert.equal(old.innerHTML,undefined);
+ assert.equal(host.children[0].children[1].innerHTML,'Song second');
+ assert.equal(host.children[1].children[1].innerHTML,'');
+ assert.equal(host.children[2].children[1].textContent,'Concert second');
+});
