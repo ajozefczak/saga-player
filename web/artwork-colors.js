@@ -39,10 +39,45 @@ function refreshArtworkColorControls(){
  for(const id of ['#artworkColorsToggle','#settingsArtworkColors']){const button=$(id);if(button){button.setAttribute('aria-pressed',String(artworkColors.enabled));button.textContent='Artwork colors: '+(artworkColors.enabled?'on':'off')}}
  const status=$('#artworkColorStatus');if(status)status.textContent=artworkColors.enabled?artworkColors.status:'Using your selected theme.';
 }
+async function readCoverColor(candidate,session,signal){
+ if(artworkColors.session!==session){artworkColors.cache.clear();artworkColors.session=session}
+ const key=candidate.id+':'+(candidate.tag||''),cache=artworkColors.cache;
+ if(cache.has(key))return cache.get(key);
+ try{
+  const response=await fetch(artworkImageUrl(candidate,session),{headers:collectionHeaders(session),signal});
+  if(!response.ok)return null;
+  const rgb=await sampleArtwork(await response.blob());
+  if(!rgb||signal.aborted||session!==auth)return null;
+  cache.set(key,rgb);
+  if(cache.size>40)cache.delete(cache.keys().next().value);
+  return rgb;
+ }catch{return null}
+}
+let albumTint=null;
+async function updateAlbumColors(){
+ const main=$('#main'),session=auth;
+ const item=view==='album'&&!$('#search').value.trim()?albumPage?.item:null;
+ const cover=artworkColors.enabled&&session&&artworkCandidates(item)[0];
+ const key=cover&&cover.id+':'+(cover.tag||'');
+ if(cover&&albumTint?.session===session&&albumTint.key===key)return;
+ albumTint?.controller.abort();
+ albumTint=null;
+ main.classList.remove('album-tinted');
+ main.style.removeProperty('--album-rgb');
+ if(!cover)return;
+ const controller=new AbortController();
+ albumTint={session,key,controller};
+ const timer=setTimeout(()=>controller.abort(),12000);
+ try{
+  const rgb=await readCoverColor(cover,session,controller.signal);
+  if(!rgb||controller.signal.aborted||session!==auth||view!=='album')return;
+  main.style.setProperty('--album-rgb',rgb.join(', '));
+  main.classList.add('album-tinted');
+ }finally{clearTimeout(timer)}
+}
 async function updateArtworkColors(){
  const request=++artworkColors.request,song=current,session=auth;
  artworkColors.controller?.abort();artworkColors.controller=null;
- if(artworkColors.session!==session){artworkColors.cache.clear();artworkColors.session=session}
  artworkColors.status=artworkColors.enabled?'Using your selected theme until a cover is available.':'Using your selected theme.';applyArtworkPalette(null);
  if(!artworkColors.enabled||!song||!session)return;
  const candidates=artworkCandidates(song);if(!candidates.length)return;
@@ -51,10 +86,9 @@ async function updateArtworkColors(){
  const valid=()=>request===artworkColors.request&&artworkColors.enabled&&current===song&&auth===session;
  try{for(const candidate of candidates){
   if(!valid())return;
-  const key=candidate.id+':'+(candidate.tag||'');let rgb=artworkColors.cache.get(key);
-  if(!rgb){try{const response=await fetch(artworkImageUrl(candidate,session),{headers:collectionHeaders(session),signal:controller.signal});if(!response.ok)continue;rgb=await sampleArtwork(await response.blob())}catch{if(controller.signal.aborted)break;continue}}
+  const rgb=await readCoverColor(candidate,session,controller.signal);
   if(!valid())return;
-  if(rgb){artworkColors.cache.set(key,rgb);if(artworkColors.cache.size>40)artworkColors.cache.delete(artworkColors.cache.keys().next().value);artworkColors.status='Colors from the current cover. Your theme remains the fallback.';applyArtworkPalette(rgb);return}
+  if(rgb){artworkColors.status='Colors from the current cover. Your theme remains the fallback.';applyArtworkPalette(rgb);return}
  }}finally{clearTimeout(timer);if(request===artworkColors.request)artworkColors.controller=null}
  if(valid()){artworkColors.status='Cover colors unavailable; using your selected theme.';applyArtworkPalette(null)}
 }
@@ -62,6 +96,7 @@ function toggleArtworkColors(){
  artworkColors.enabled=!artworkColors.enabled;
  try{localStorage.setItem('saga-artwork-colors-v1',artworkColors.enabled?'on':'off')}catch{toast('Artwork colors changed for this session only.')}
  updateArtworkColors();
+ updateAlbumColors();
 }
 function panelArtistBanner(item){
  if(!auth||!item?.Id||item.demo)return '';

@@ -82,7 +82,7 @@ function openSettings(section='appearance'){
             <div class="theme-preview" aria-hidden="true"><span></span><span></span></div>
             <b>${t.name}<span class="theme-check" aria-hidden="true">✓</span></b></button>`).join('')}</div>
         <p id="themeStatus" role="status">${resolveSagaTheme(selectedSagaTheme).description}</p>
-        ${row('Artwork colors','Tint the player and side panel with the current cover.',toggle('settingsArtworkColors','Artwork colors'))}
+        ${row('Artwork colors','Use cover colors on album pages, the player and the side panel.',toggle('settingsArtworkColors','Artwork colors'))}
         ${row('Warm Now Playing','Use warmer tones in the expanded player. Choosing a theme resets this option.',toggle('prefWarm','Warm Now Playing',nowPlayingPrefs.warm))}`;
       refreshArtworkColorControls();
       $('#prefWarm').onclick=()=>{
@@ -135,8 +135,23 @@ function openSettings(section='appearance'){
     if(id==='server'){
       panel.innerHTML=`<h4>Music server</h4>
         ${link('Jellyfin connection',auth?'Connected · '+esc(auth.name||'Jellyfin'):'Connect to your server.','id="themeConnection"')}
-        ${link('Concert library',auth?'Choose the video library used by Saga Live.':'Connect to Jellyfin to select a library.','data-live-config')}`;
+        ${link('Concert library',auth?'Choose the video library used by Saga Live.':'Connect to Jellyfin to select a library.','data-live-config')}
+        ${link('Refresh concerts','Reload recordings from the selected concert library.','data-refresh="concerts"')}
+        ${link('Refresh music videos','Reload music videos and update Saga TV channels.','data-refresh="videos"')}
+        <p id="refreshStatus" role="status"></p>`;
       $('#themeConnection').onclick=connectDialog;
+      const buttons=panel.querySelectorAll('[data-refresh]'),status=$('#refreshStatus');
+      for(const button of buttons)button.onclick=async()=>{
+        if(needConnection())return;
+        const session=auth,concerts=button.dataset.refresh==='concerts';
+        buttons.forEach(b=>b.disabled=true);
+        status.textContent=concerts?'Refreshing concerts…':'Refreshing music videos…';
+        try{
+          const count=await (concerts?SagaLive.refresh():Saga26.refreshTV());
+          if(session===auth)status.textContent=(concerts?'Concerts: ':'Music videos: ')+count;
+        }catch(e){if(session===auth)status.textContent=e.message}
+        finally{buttons.forEach(b=>b.disabled=false)}
+      };
     }
     if(id==='updates'){
       panel.innerHTML=`<h4>Saga for Windows</h4>

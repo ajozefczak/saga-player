@@ -108,16 +108,17 @@ const Saga26=(()=>{
         <strong>${esc(g.name)}</strong><small>${g.songs.length} songs · ${records.length} albums</small></button>`;
     }).join('')}</div>${all.length?'':'<p class="empty">Connect a library with genre tags on songs or albums.</p>'}`);
   }
-  let refreshing=false;
   async function refreshTV(){
-    if(refreshing||needConnection())return;
-    refreshing=true;
     const session=auth;
-    $('#main [data-refresh-tv]').disabled=true;
+    await loadLibrary();
+    if(session!==auth)throw Error('Connection changed.');
     collection=null;
-    try{await loadLibrary()}
-    catch(e){if(session===auth){toast(e.message);if(view==='videos'&&!$('#search').value.trim())renderVideos()}}
-    finally{refreshing=false;const b=$('#main [data-refresh-tv]');if(b)b.disabled=false}
+    videos();
+    const state=collection;
+    await state.task;
+    if(session!==auth||state!==collection)throw Error('Library changed. Try again.');
+    if(state.error)throw Error(state.error);
+    return videos().length;
   }
   let collection=null,filter='all',query='',artistFilter='',limit=36;
   function videos(){
@@ -181,13 +182,13 @@ const Saga26=(()=>{
     const lineup=auto.concat(custom);
     main.innerHTML=pageHero({title:'Music Videos',lead:'Watch your library or tune in to Saga TV.',
       meta:[items.length+' videos',artists.length+' artists',(auto.length+custom.length)+' channels']})+
-      pageBody(`<div class="chips"><button class="primary" data-config-tv>＋ Channel Studio</button><button class="chip" id="airGuideOpen">TV Guide</button><button class="chip" data-refresh-tv>Refresh</button></div>
+      pageBody(`<div class="chips"><button class="primary" data-config-tv>＋ Channel Studio</button><button class="chip" id="airGuideOpen">TV Guide</button></div>
       <section id="tvStations"><div class="sectionhead"><h2>Saga TV</h2></div>
       <div class="stations">${stationCards(auto)}</div>
       ${!auto.length&&!collection.loading?'<p class="subtext">Automatic channels appear when a genre has at least three tracks.</p>':''}
       ${custom.length?`<div class="sectionhead"><h2>Your channels</h2></div><div class="stations">${stationCards(custom,true,auto.length)}</div>`:''}</section>
       ${collection.loading?'<p role="status">Loading Jellyfin music videos…</p>':''}
-      ${collection.error?`<p role="alert">${esc(collection.error)} Use Refresh to retry.</p>`:''}
+      ${collection.error?`<p role="alert">${esc(collection.error)} Retry in Settings → Jellyfin → Refresh music videos.</p>`:''}
       <div class="sectionhead"><h2>Video library</h2><button data-new-list>＋ Video playlist</button></div>
       <div class="video-filters"><input id="videoFind" placeholder="Find a video" aria-label="Find a video" value="${esc(query)}">
       <select id="videoArtist" aria-label="Artist"><option value="">All artists</option>${artists.map(a=>`<option ${C.norm(a)===C.norm(artistFilter)?'selected':''}>${esc(a)}</option>`).join('')}</select>
@@ -608,7 +609,6 @@ const Saga26=(()=>{
     if(d.genre!==undefined){genre=d.genre;render();$('.shell').scrollTop=0}
     if(d.genreTv!==undefined)tuneGenre(genre);
     if(d.artistVideos){artistFilter=d.artistVideos;query='';filter='all';view='videos';render()}
-    if(d.refreshTv!==undefined)refreshTV();
     if(d.watch){endPreview();broadcast(videos().filter(v=>v.Id===d.watch),'Saga TV',false)}
     if(d.configTv!==undefined)configure();
     if(d.videoList||d.newList!==undefined)editList(d.videoList);
@@ -620,6 +620,6 @@ const Saga26=(()=>{
     if(live&&collection?.session!==auth)live.close();
     if(collection&&collection.session!==auth){collection=null;query='';filter='all';artistFilter='';genre=''}
   }
-  return {badge,panel,manage,resetVideos(){collection=null},collapse,artistVideos,renderGenres,renderVideos,enter,
+  return {badge,panel,manage,refreshTV,resetVideos(){collection=null},collapse,artistVideos,renderGenres,renderVideos,enter,
     grouped:()=>read('group',false),get genre(){return genre},set genre(value){genre=value||''}};
 })();

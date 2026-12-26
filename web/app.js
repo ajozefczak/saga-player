@@ -262,6 +262,7 @@ function artistIndex(){
 }
 function artistLinks(item){return (item.ArtistItems?.length?item.ArtistItems:(item.Artists||[]).map(Name=>({Name,Id:''}))).map(a=>`<button class="artist-link" data-artist="${esc(a.Id||'')}" data-artist-name="${esc(a.Name)}">${esc(a.Name)}</button>`).join(', ')}
 function render(){
+  if(typeof updateAlbumColors==='function')updateAlbumColors();
   if(typeof Saga26!=='undefined')Saga26.enter();
   if(typeof SagaLive!=='undefined')SagaLive.load();
   render.capture?.();

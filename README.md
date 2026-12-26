@@ -7,7 +7,7 @@ Feature documentation for the player itself (queue, lyrics, equalizer, Listening
 
 ## Saga Live
 
-Add a separate Jellyfin video library for shows, then select **Concerts → Concert library**. Use **Setlist Studio** to turn chapters or timestamps into playable songs without splitting a video. See [setup and timestamp format](docs/FEATURES.md#saga-live).
+Add a separate Jellyfin video library for shows, then select **Settings → Jellyfin → Concert library**. Use **Setlist Studio** to turn chapters or timestamps into playable songs without splitting a video. See [setup and timestamp format](docs/FEATURES.md#saga-live).
 
 ## Windows updates from main
 

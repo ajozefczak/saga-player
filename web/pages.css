@@ -248,3 +248,11 @@ dialog .canvas-editor input[type=range]{accent-color:var(--green);background:non
 .canvas-editor .studio-grid label{margin:5px 0}
 .canvas-editor fieldset{min-inline-size:0}
 @media(max-width:650px){.studio-grid{grid-template-columns:1fr}.saga-history button{width:25px;height:28px}.shell header{gap:4px;padding-inline:6px}.shell header .search kbd{display:none}}
+
+/* Follow the browsed album, independently of the playing track. */
+main.release-page.album-tinted{
+  background:linear-gradient(180deg,rgba(var(--album-rgb),.44),rgba(var(--album-rgb),.16) 360px,transparent 640px),var(--bg);
+}
+main.album-tinted>.release-hero{
+  background:linear-gradient(110deg,rgba(var(--album-rgb),.16),transparent 60%),linear-gradient(90deg,transparent,#0003);
+}

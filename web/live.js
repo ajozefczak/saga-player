@@ -45,6 +45,17 @@ const SagaLive=(()=>{
       });
     return st.pending;
   }
+  async function refresh(){
+    const st=context();
+    if(!st.data.library)throw Error('Choose a concert library first.');
+    st.ready=false;st.error='';
+    await load();
+    if(st!==state||st.session!==auth)throw Error('Concert library changed.');
+    if(st.error)throw Error(st.error);
+    Saga26.resetVideos();
+    render();
+    return st.items.length;
+  }
   async function configure(){
     if(needConnection())return;
     const st=context();
@@ -80,14 +91,12 @@ const SagaLive=(()=>{
     discoveryNav('Concerts','concerts');currentList=[];
     if(route&&find(route))return detail(find(route));
     const head=pageHero({title:'Concerts',lead:'Live performances, one set at a time.',meta:[items.length+' recordings',st.data.lists.length+' local playlists']});
-    const tools=`<div class="chips"><button class="chip" data-live-config>Concert library</button>
-      ${st.data.library?'<button class="chip" data-live-reload>Refresh</button>':''}</div>`;
     if(!auth||!st.data.library||!st.ready||!items.length){
-      main.innerHTML=head+pageBody(tools+`<p class="empty">${!auth||!st.data.library?'Select your Jellyfin concert library to get started.':esc(st.error)||(st.ready?'No recordings found.':'Loading concerts…')}</p>`);
+      main.innerHTML=head+pageBody(`<p class="empty">${!auth||!st.data.library?'Choose a concert library in Settings → Jellyfin.':esc(st.error)||(st.ready?'No recordings found.':'Loading concerts…')}</p>`);
       if(!st.error)load();return;
     }
     const featured=items[Math.floor(Date.now()/86400000)%items.length];
-    main.innerHTML=head+pageBody(tools+
+    main.innerHTML=head+pageBody(
       `<button class="gig-feature" data-gig="${esc(featured.Id)}">${artistBanner(featured)}<span>FEATURED CONCERT</span><strong>${esc(featured.Name)}</strong></button>
       ${rail(continuing(),'Continue watching')}${rail(items.slice(0,6),'Recently added')}
       ${essentials()}${localLists()}
@@ -631,7 +640,6 @@ const SagaLive=(()=>{
     if('archive' in d)return archive();
     if('dream' in d)return dream(+d.dream);
     if('liveConfig' in d)return configure();
-    if('liveReload' in d){state=null;Saga26.resetVideos();render();return}
     if(d.gig){dialog.close();setPlayerExpanded(false);route=d.gig;view='concerts';$('#search').value='';render();$('.shell').scrollTop=0;return}
     if(d.livePart){
       const r=resolve({concert:d.livePart,start:+d.from});
@@ -730,7 +738,7 @@ const SagaLive=(()=>{
     }
     return st.links.get(s.Id)||[];
   }
-  return {draw,load,find,search,tv,journal,linked,partButton,localLists,
+  return {draw,load,refresh,find,search,tv,journal,linked,partButton,localLists,
     get route(){return route},set route(value){route=value||''},
     pins:()=>rail(context().data.pins.map(find).filter(Boolean),'Pinned concerts'),
     home:()=>continuing().length?'<div class="san-rail">'+continuing().slice(0,8).map(cardLive).join('')+'</div>':'',
