@@ -9,7 +9,7 @@ const SagaLive=(()=>{
     const key='saga-live-v1:'+JSON.stringify([auth?.server,auth?.user]);
     let saved={};
     try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
-    state={session:auth,key,data:{library:'',edits:{},positions:{},pins:[],favorites:[],queue:[],lists:[],history:[],...saved},items:[],byId:new Map(),error:'',ready:false};
+    state={session:auth,key,data:{library:'',edits:{},positions:{},pins:[],favorites:[],queue:[],lists:[],history:[],notes:{},marks:{},spins:{},...saved},items:[],byId:new Map(),error:'',ready:false};
     return state;
   }
   function save(changes){
@@ -90,7 +90,7 @@ const SagaLive=(()=>{
     main.innerHTML=head+pageBody(tools+
       `<button class="gig-feature" data-gig="${esc(featured.Id)}">${artistBanner(featured)}<span>FEATURED CONCERT</span><strong>${esc(featured.Name)}</strong></button>
       ${rail(continuing(),'Continue watching')}${rail(items.slice(0,6),'Recently added')}
-      ${localLists()}
+      ${essentials()}${localLists()}
       <div class="sectionhead"><h2>Your collection</h2>${tileSizer('concerts')}</div>
       <div class="video-filters"><input placeholder="Find a concert" aria-label="Find a concert" id="gigFind" value="${esc(filter)}">
       ${options('Artists',items.map(artistOf),artist)}${options('Years',items.map(x=>x.ProductionYear),year)}
@@ -98,6 +98,7 @@ const SagaLive=(()=>{
       ${options('States',['Watched','In progress','Unwatched'],watched)}
       <select aria-label="Order" id="gigSort"><option value="new">Recently added</option><option value="name">Name</option><option value="year">Newest release</option></select></div>
       <div class="cards tile-grid" id="gigGrid" ${tileGridAttrs('concerts')}></div>`);
+    photos(main);
     $('#gigSort').value=sort;
     const update=()=>{
       [filter,artist,year,genre,quality,watched,sort]=['Find','Artists','Years','Genres','Resolutions','States','Sort'].map(id=>$('#gig'+id).value);
@@ -114,13 +115,173 @@ const SagaLive=(()=>{
     const x=find(r.concert);
     return `<button class="variant" data-live-part="${esc(r.concert)}" data-from="${r.start}">${art(x)}<span><b>${esc(r.name)}</b><small>${esc(x.Name)} · ${M.clock(r.start)}</small></span></button>`;
   }
+  const meta=x=>context().data.notes[x.Id]||{};
+  const dateOf=x=>meta(x).date||x.PremiereDate?.slice(0,10)||String(x.ProductionYear||'');
+  const venue=x=>[dateOf(x),meta(x).tour,meta(x).place,meta(x).city,meta(x).capacity&&Number(meta(x).capacity).toLocaleString()+' attended',meta(x).singer].filter(Boolean).join(' · ');
+  function photoStore(key,data){
+    return new Promise((ok,fail)=>{
+      const req=indexedDB.open('saga-live-art',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('pictures');
+      req.onerror=()=>fail(req.error);
+      req.onsuccess=()=>{
+        const db=req.result,tx=db.transaction('pictures',data!==undefined?'readwrite':'readonly'),store=tx.objectStore('pictures');
+        const op=data===null?store.delete(key):data?store.put(data,key):store.get(key);
+        tx.oncomplete=()=>{db.close();ok(op.result)};
+        tx.onabort=()=>{db.close();fail(tx.error)};
+      };
+    });
+  }
+  function photos(root=document){
+    const st=context();
+    root.querySelectorAll('img[data-gig-photo]').forEach(img=>{
+      photoStore(st.key+':'+img.dataset.gigPhoto).then(data=>{
+        if(img.isConnected&&st===state&&data)img.src=data;
+      }).catch(()=>{img.alt='Photo unavailable'});
+    });
+  }
+  const picture=(key,title)=>`<img loading="lazy" alt="${esc(title)}" data-gig-photo="${esc(key)}">`;
+  const fields={tour:'Tour / season',date:'Concert date',place:'Venue / festival',city:'City, country',capacity:'Attendance',singer:'Lead vocals',lat:'Latitude',lon:'Longitude',rating:'Rating (1–5)'};
+  function memories(x){
+    const st=context(),m=meta(x);
+    modal(`<h2>Concert memories</h2><p>${esc(x.Name)} · saved on this device</p>
+      <form id="gigMemory"><div class="gig-fields">${Object.entries(fields).map(([k,label])=>
+        `<label>${label}<input name="${k}" value="${esc(m[k])}" ${k==='date'?'type="date"':k==='rating'?'type="number" min="1" max="5"':k==='capacity'?'type="number" min="0"':['lat','lon'].includes(k)?'type="number" step="any" min="-'+(k==='lat'?90:180)+'" max="'+(k==='lat'?90:180)+'"':''}></label>`).join('')}</div>
+      <label><input style="display:inline;width:auto" type="checkbox" name="attended" ${m.attended?'checked':''}> I was there</label>
+      <label>Memories<textarea name="story" rows="4">${esc(m.story)}</textarea></label>
+      <h3>Posters, tickets & photos</h3>
+      <div class="gig-fields">${(m.images||[]).map((a,i)=>`<label>${picture(a.id,a.type)}<input type="checkbox" name="remove" value="${i}">Remove ${esc(a.type)}</label>`).join('')}</div>
+      ${['Poster','Ticket','Photo'].map(k=>`<label>${k}<input type="file" accept="image/*" multiple name="${k}"></label>`).join('')}
+      <p role="status"></p><button class="primary">Save memories</button></form>`);
+    const form=$('#gigMemory');photos(form);
+    form.onsubmit=async e=>{
+      e.preventDefault();const fd=new FormData(form),next={};
+      for(const k of [...Object.keys(fields),'story','attended'])next[k]=fd.get(k)||'';
+      next.images=(m.images||[]).filter((_,i)=>!fd.getAll('remove').includes(String(i)));
+      const btn=form.querySelector('button');btn.disabled=true;
+      try{
+        for(const type of ['Poster','Ticket','Photo'])for(const file of fd.getAll(type)){
+          if(!file.size)continue;
+          const id=crypto.randomUUID();
+          await photoStore(st.key+':'+id,await sagaPhoto(file,1500));next.images.push({type,id});
+        }
+        if(st!==context()||!form.isConnected)return;
+        if(save({notes:{...st.data.notes,[x.Id]:next}})){
+          for(const a of m.images||[])if(!next.images.includes(a))photoStore(st.key+':'+a.id,null).catch(()=>{});
+          dialog.close();draw();
+        }
+      }catch(err){form.querySelector('p').textContent=err.message}finally{btn.disabled=false}
+    };
+  }
+  function memoryCard(x){
+    const m=meta(x),p=m.images||[],marks=context().data.marks[x.Id]||[];
+    return `<div class="chips"><button class="chip" data-memory>Concert memories</button><button class="chip" data-compare-gigs>Compare setlists</button><button class="chip" data-concert-play="audience">Audience mode</button></div>
+      <p>${esc(venue(x))} ${m.attended?' · I was there':''} ${'★'.repeat(+m.rating||0)}</p><p style="white-space:pre-wrap">${esc(m.story)}</p>
+      ${p.length?'<div class="gig-photos">'+p.map(a=>picture(a.id,a.type)).join('')+'</div>':''}
+      ${marks.length?'<h3>Bookmarks</h3>'+marks.map((m,i)=>`<div class="version-row"><button data-seek-mark="${i}">${M.clock(m.t)} · ${esc(m.label)}</button><button data-drop-mark="${i}">Remove</button></div>`).join(''):''}`;
+  }
+  function compareGigs(x){
+    const items=context().items.filter(y=>y!==x);
+    modal(`<h2>Setlist comparison</h2><p>${esc(x.Name)}</p><select id="gigAgainst">${items.map((y,i)=>`<option value="${i}">${esc(y.Name)}</option>`).join('')}</select><div id="gigDelta"></div>`);
+    const select=$('#gigAgainst');
+    select.onchange=()=>{
+      const y=items[+select.value];
+      if(!y){$('#gigDelta').textContent='Add a second concert first.';return}
+      const a=rowsFor(x),b=rowsFor(y);
+      const side=(list,other)=>list.map((r,i)=>{
+        const j=other.findIndex(t=>r.song&&t.song?r.song===t.song:C.norm(r.name)===C.norm(t.name));
+        return `<p class="${j<0?'gig-unique':''}">${i+1}. ${esc(r.name)} · ${j<0?'Exclusive':'#'+(j+1)}</p>`;
+      }).join('');
+      $('#gigDelta').innerHTML='<p>Highlighted songs appear in one show only. # indicates the position in the other set.</p><div class="gig-fields"><div>'+side(a,b)+'</div><div>'+side(b,a)+'</div></div>';
+    };select.onchange();
+  }
+  function archive(){
+    const st=context(),all=st.items.slice().sort((a,b)=>dateOf(a).localeCompare(dateOf(b)));
+    const options=values=>[...new Set(values.filter(Boolean))].sort().map(v=>`<option>${esc(v)}</option>`).join('');
+    modal(`<h2>Concert archive</h2><div class="gig-fields"><select id="gigBand"><option value="">All artists</option>${options(all.map(artistOf))}</select><select id="gigTour"><option value="">All seasons</option>${options(all.map(x=>meta(x).tour))}</select></div>
+      <div class="chips"><button class="chip" data-scope="all">Timeline</button><button class="chip" data-scope="venue">Venues</button><button class="chip" data-scope="seen">I was there</button><button class="chip" data-scope="posters">Posters</button></div><div id="gigAtlas"></div>`);
+    const host=$('#gigAtlas');let scope='all';
+    function update(){
+      const items=all.filter(x=>(!$('#gigBand').value||artistOf(x)===$('#gigBand').value)&&(!$('#gigTour').value||meta(x).tour===$('#gigTour').value)&&(scope!=='seen'||meta(x).attended));
+      if(scope==='venue')items.sort((a,b)=>(meta(a).place||'').localeCompare(meta(b).place||''));
+      const pins=items.filter(x=>meta(x).lat&&meta(x).lon);
+      host.innerHTML=`<div class="gig-map"><svg viewBox="0 0 360 180" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M12 24L60 16 81 20 97 14 120 30 134 40 104 48 94 60 83 63 101 81 91 81 67 62 57 42 39 30 15 36Z M108 8L155 9 166 19 135 32Z M100 78L121 85 146 99 128 115 110 147 105 122 100 109 92 92Z M170 52L183 41 190 25 210 20 235 24 263 15 310 23 350 22 330 38 310 43 300 60 282 68 285 83 268 71 259 83 248 65 235 61 227 74 214 61 202 55 193 48 182 54Z M163 62L184 54 210 60 222 78 232 79 219 95 212 117 197 125 188 101 187 95 167 94 162 82Z M293 82L316 92 332 94 321 100 302 96Z M292 111L311 102 322 107 327 100 334 117 329 129 313 122 294 126Z M346 125L354 130 347 137Z"/></svg>
+        ${pins.map(x=>`<button data-gig="${esc(x.Id)}" title="${esc(x.Name+' · '+venue(x))}" style="left:${(180+Number(meta(x).lon))/3.6}%;top:${(90-Number(meta(x).lat))/1.8}%"></button>`).join('')}</div>
+        <p>Concert map · ${pins.length} locations. Add coordinates in Concert memories.</p>
+        ${items.map(x=>scope==='posters'?(meta(x).images||[]).filter(a=>a.type==='Poster').map(a=>`<button class="gig-print" data-gig="${esc(x.Id)}">${picture(a.id,x.Name)}${esc(x.Name)}</button>`).join(''):
+        `<button class="gig-date" data-gig="${esc(x.Id)}"><b>${esc(x.Name)}</b><small>${esc(venue(x)||artistOf(x))}</small></button>`).join('')||'<p>No matching entries.</p>'}`;
+      photos(host);
+    }
+    $('#gigBand').onchange=$('#gigTour').onchange=update;
+    dialog.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;update()});update();
+  }
+  function explorer(sample){
+    const st=context(),source=find(sample.concert),song=songs.find(s=>s.Id===sample.song);
+    if(!source)return;
+    const matches=st.items.flatMap(x=>rowsFor(x).filter(r=>r.song&&sample.song?r.song===sample.song:
+      C.norm(artistOf(x))===C.norm(artistOf(source))&&C.norm(r.name)===C.norm(sample.name)));
+    modal(`<h2>Live Performance Explorer</h2><p>${esc(sample.name)}</p>${song?'<button class="chip" id="studioTake">▶ Studio · '+esc(song.Album||song.Name)+'</button>':''}
+      ${matches.map((r,i)=>`<div class="version-row">${partButton(r)}<small>${esc(venue(find(r.concert)))} · ${r.end?time(r.end-r.start):''}</small><button data-like-take="${i}">${st.data.favorites.some(f=>same(f,r))?'♥':'♡'}</button></div>`).join('')}`);
+    if(song)$('#studioTake').onclick=()=>{dialog.close();start([song],0)};
+    dialog.querySelectorAll('[data-like-take]').forEach(b=>b.onclick=()=>{
+      const r=matches[+b.dataset.likeTake],old=st.data.favorites,liked=old.some(f=>same(f,r));
+      if(save({favorites:liked?old.filter(f=>!same(f,r)):[...old,ref(r)]})){b.textContent=liked?'♡':'♥';if(view==='concerts')draw()}
+    });
+  }
+  function dream(index=-1){
+    const st=context();if(!st.items.length)return toast('Load your concert library first.');
+    const data=st.data,old=data.lists[index]||{},refs=[...(old.refs||data.queue)];
+    modal(`<h2>Dream Concert</h2><form id="gigDream"><input required maxlength="90" name="title" placeholder="Concert title" value="${esc(old.name)}">
+      <label>Poster<input type="file" accept="image/*" name="poster"></label>
+      <label>Transition<select name="transition"><option>Cut</option><option ${old.transition==='Fade'?'selected':''}>Fade</option></select></label>
+      <label><input style="display:inline;width:auto" name="applause" type="checkbox" ${old.applause?'checked':''}> Keep following Audience segments</label>
+      <label>Add from<select id="gigSource">${st.items.map(x=>`<option value="${esc(x.Id)}">${esc(x.Name)}</option>`).join('')}</select></label>
+      <div class="chips"><select id="gigSong"></select><button type="button" class="chip" id="gigAdd">＋ Add</button></div>
+      <div id="gigOrder"></div><p role="status"></p><button class="primary">Save concert</button></form>`);
+    const form=$('#gigDream'),host=$('#gigOrder'),src=$('#gigSource'),song=$('#gigSong');
+    function paint(){
+      host.innerHTML=refs.map((f,i)=>`<div class="version-row"><span>${i+1}. ${esc(resolve(f)?.name||'Unavailable')}<small>${esc(find(f.concert)?.Name)}</small></span>
+        <button type="button" data-move="-1" ${!i?'disabled':''}>↑</button><button type="button" data-move="1" ${i===refs.length-1?'disabled':''}>↓</button><button type="button" data-move="0">×</button></div>`).join('');
+    }
+    src.onchange=()=>{song.innerHTML=rowsFor(find(src.value)).map(r=>`<option value="${r.start}">${esc(r.name)}</option>`).join('')};
+    $('#gigAdd').onclick=()=>{if(song.value!==''){refs.push({concert:src.value,start:+song.value});paint()}};
+    host.onclick=e=>{
+      const b=e.target.closest('[data-move]');if(!b)return;
+      const i=[...host.children].indexOf(b.parentElement),j=i+Number(b.dataset.move);
+      if(i===j)refs.splice(i,1);else [refs[i],refs[j]]=[refs[j],refs[i]];paint();
+    };
+    src.onchange();paint();
+    form.onsubmit=async e=>{
+      e.preventDefault();const fd=new FormData(form),file=fd.get('poster'),name=fd.get('title').trim();
+      const status=form.querySelector('p');if(!refs.length||!name)return status.textContent='Name your show and add a performance.';
+      let poster=old.poster;
+      if(file.size){
+        try{poster=crypto.randomUUID();await photoStore(st.key+':'+poster,await sagaPhoto(file,1000))}
+        catch(err){status.textContent=err.message;return}
+      }
+      if(!form.isConnected||st!==context())return;
+      const lists=data.lists.slice();
+      lists[index<0?lists.length:index]={name,refs,poster,transition:fd.get('transition'),applause:fd.has('applause')};
+      if(save({lists})){
+        if(old.poster&&poster!==old.poster)photoStore(st.key+':'+old.poster,null).catch(()=>{});
+        dialog.close();render();
+      }
+    };
+  }
+  function essentials(){
+    const d=context().data;
+    const top=Object.values(d.spins).sort((a,b)=>b.count-a.count).map(resolve).filter(Boolean).slice(0,8);
+    return '<div class="chips"><button class="chip" data-archive>Timeline & map</button><button class="chip" data-dream="-1">＋ Dream Concert</button></div>'+
+      (top.length?'<h3>Live Essentials</h3>'+top.map(partButton).join(''):'');
+  }
   function localLists(){
     const d=context().data;
     return [{name:'Concert queue',refs:d.queue},{name:'Favorite performances',refs:d.favorites},...d.lists].map(({name,refs},i)=>{
+      const design=d.lists[i-2];
       const list=refs.map(resolve).filter(Boolean);
       return refs.length?`<details class="gig-list"><summary>${esc(name)} · ${list.length}</summary>
-        <div class="chips"><button class="chip" data-live-list="${i}" ${list.length?'':'disabled'}>▶ Play</button>
-        ${i===0?'<button class="chip" data-save-live>Save playlist</button>':''}
+        ${design?.poster?picture(design.poster,name):''}<div class="chips">${design?`<button class="chip" data-dream="${i-2}">Edit show</button>`:''}<button class="chip" data-live-list="${i}" ${list.length?'':'disabled'}>▶ Play</button>
+        ${i===0?'<button class="chip" data-save-live>Save playlist</button><button class="chip" data-dream="-1">Dream Concert</button>':''}
         ${i>=2?`<button class="chip" data-delete-live="${i-2}">Delete playlist</button>`:''}</div>
         ${refs.map((ref,n)=>`<div class="version-row">${resolve(ref)?partButton(resolve(ref)):'Unavailable segment'}
           <button data-unqueue="${i}" data-slot="${n}">Remove</button></div>`).join('')}</details>`:'';
@@ -140,23 +301,24 @@ const SagaLive=(()=>{
         <button class="chip" data-concert-play="audio">♫ Audio only</button>
         <button class="chip" data-concert-play="show">Concert experience</button>
         <button class="chip" data-pin-gig>${pinned?'Unpin':'Pin to shelf'}</button>
-        <button class="chip" data-live-studio>Setlist Studio</button></div>
+        <button class="chip" data-live-studio>Setlist Studio</button></div>${memoryCard(item)}
         <div class="sectionhead"><h2>Setlist · ${rows.length}</h2><button data-queue-set>＋ Queue songs</button></div>
         <p class="subtext">${data.edits[item.Id]?'Your setlist':'Jellyfin chapters · check names and timing before using as songs'}. Select a title to continue from there, or queue just that performance.</p>
         ${rows.map((r,i)=>`<div class="gig-row">
           <button data-jump-gig="${i}">${r.image!=null?`<img loading="lazy" src="${image(item,'Chapter',r.image)}" alt="">`:i+1}
           <span>${esc(r.name)}<small>${esc(r.type)} · ${M.clock(r.start)} · ${r.end?time(r.end-r.start):''}</small></span></button>
-          <button title="Favorite performance" data-fav-gig="${i}">${data.favorites.some(f=>same(f,r))?'♥':'♡'}</button>
+          <button data-explore-take="${i}">Versions</button><button title="Favorite performance" data-fav-gig="${i}">${data.favorites.some(f=>same(f,r))?'♥':'♡'}</button>
           <button data-queue-gig="${i}">＋ Queue</button><button data-gig-link="${i}">${r.song?'Linked':'Link song'}</button>
           ${r.song?'<button data-gig-canvas="'+i+'">Canvas</button>':''}</div>`).join('')||'<p class="empty">Import timestamps or add markers in Setlist Studio.</p>'}
         <div class="sectionhead"><h2>About</h2></div><p class="description">${esc(item.Overview||'No description available.')}</p>
         <h3>Performers</h3><p>${esc([...(item.Artists||[]),...(item.People||[]).map(p=>p.Name)].filter(Boolean).join(' · ')||artistOf(item))}</p>
         <h3>Gallery</h3><div class="gig-photos">${(item.BackdropImageTags||[]).map((_,i)=>`<img loading="lazy" src="${image(item,'Backdrop',i)}" alt="">`).join('')||'<small>No backdrops available.</small>'}</div>
         <div id="gigExtras"></div>${localLists()}`);
+    photos($('#main'));
     const host=$('#gigExtras');
     api('/Items/'+enc(item.Id)+'/SpecialFeatures',{query:{UserId:auth.user}}).then(extras=>{
       if(!host.isConnected||st!==context()||!extras?.length)return;
-      host.innerHTML='<h3>Extras</h3>'+extras.map((x,i)=>`<button class="chip" data-extra="${i}">${esc(x.Name)}</button>`).join('');
+      host.innerHTML='<h3>Behind the scenes & extras</h3>'+extras.map((x,i)=>`<button class="chip" data-extra="${i}">${esc(x.Name)}</button>`).join('');
       host.onclick=e=>{const x=extras[e.target.dataset.extra];if(x)play(x,0,'watch',[],true)};
     }).catch(()=>{});
   }
@@ -168,6 +330,10 @@ const SagaLive=(()=>{
       const moved=new Map(rows.filter(r=>r.origin!=null).map(r=>[r.origin,r.start]));
       const remap=refs=>refs.filter(r=>r.concert!==item.Id||moved.has(r.start))
         .map(r=>r.concert===item.Id?{...r,start:moved.get(r.start)}:r);
+      changes.spins={...d.spins};
+      const currentSpins=Object.values(d.spins).filter(x=>x.concert===item.Id);
+      for(const row of currentSpins)delete changes.spins[item.Id+':'+row.start];
+      for(const row of remap(currentSpins))changes.spins[item.Id+':'+row.start]=row;
       changes.queue=remap(d.queue);
       changes.favorites=remap(d.favorites);
       changes.lists=d.lists.map(l=>({...l,refs:remap(l.refs)}));
@@ -245,7 +411,7 @@ const SagaLive=(()=>{
     };
     dialog.addEventListener('close',()=>{v.pause();v.removeAttribute('src');v.load()},{once:true});paint();
   }
-  function play(first,position=0,mode='watch',playlist=[],extra=false){
+  function play(first,position=0,mode='watch',playlist=[],extra=false,transition='Cut'){
     if(!first||playerDialog||needConnection())return;
     dialog.close();
     const st=context(),previous=mediaForControls(),playing=!previous.paused,old=current;
@@ -255,19 +421,20 @@ const SagaLive=(()=>{
     screen.innerHTML=`<div class="gig-player"><div class="gig-stage"></div>
       <div class="gig-bar"><button data-prev title="Previous">⏮</button><button data-next title="Next">⏭</button>
       <button data-audio>Audio only</button><button data-skip>Skip speech: off</button><button data-lyrics>Lyrics</button>
-      <button data-set>Setlist</button><button data-full>Full screen</button><button data-close aria-label="Close">×</button></div>
+      <button data-mark>＋ Bookmark</button><select aria-label="Audio track" id="gigAudio" hidden></select><button data-set>Setlist</button><button data-full>Full screen</button><button data-close aria-label="Close">×</button></div>
       <div class="gig-drawer"></div></div>`;
     document.body.append(screen);
     const get=s=>screen.querySelector(s),stage=get('.gig-stage'),drawer=get('.gig-drawer'),frame=get('.gig-player');
     let active=0,idx=-1,release=()=>{},volume=audio.volume,only=mode==='audio',skip=false,lyrics=false,go,media;
     const queueMode=playlist.length>0;
-    drawer.hidden=mode==='show'||extra;
+    drawer.hidden=(mode==='show'||mode==='audience')||extra;
     function openAt(n,start){
       release();
       if(st!==context()||queueMode&&!playlist[n]){screen.close();return}
       active=n;idx=-1;
       const segment=playlist[n],item=segment?find(segment.concert):first;
       if(!item){screen.close();return}
+      get('[data-mark]').textContent='＋ Bookmark';
       const rows=extra?[]:rowsFor(item),list=queueMode?playlist:rows;
       const initial=start??segment?.start??0;
       stage.innerHTML=`<div class="gig-cover">${art(item)}</div>
@@ -308,6 +475,7 @@ const SagaLive=(()=>{
           if(!dead&&idx===i)lyricLines=normalizeLyrics(data).lines;
         }).catch(()=>{});
       }
+      let counted=-1,run=0;
       function tick(){
         if(dead||ended||!started)return;
         if(st.session!==auth){screen.close();return}
@@ -321,7 +489,18 @@ const SagaLive=(()=>{
           const next=rows.slice(i+1).find(M.musical);
           if(next)v.currentTime=next.start;else finish();return;
         }
-        if(i!==idx)show(i);
+        if(transition==='Fade'&&segment){
+          const gain=Math.max(0,Math.min(1,(t-initial)/1.2,segment.end?(segment.end-t)/1.2:1));
+          v.volume=volume*gain;v.style.opacity=String(gain);
+        }
+        if(i!==idx){show(i);run=0}
+        if(row&&M.musical(row)&&delta>0&&delta<2&&!v.seeking&&counted!==i){
+          run+=delta;
+          if(run>=Math.min(10,(row.end-row.start)/2||10)){
+            counted=i;const spins=st.data.spins,key=item.Id+':'+row.start;
+            save({spins:{...spins,[key]:{...ref(row),count:(spins[key]?.count||0)+1}}});
+          }
+        }
         if(lyrics&&row)line.textContent=lyricLines[lyricIndexAt(lyricLines,t-row.start+(row.offset||0))]?.text||'';
         if(Date.now()-last>10000){last=Date.now();remember()}
       }
@@ -331,43 +510,73 @@ const SagaLive=(()=>{
         if(queueMode)openAt(j);else{v.currentTime=list[j].start;v.play().catch(()=>{})}
       };
       const ticks=get('.gig-ticks');
+      const tracks=get('#gigAudio');tracks.hidden=true;
+      const available=(sourceInfo?.MediaStreams||item.MediaStreams||[]).filter(a=>a.Type==='Audio');
+      let restart=initial,alternate=false;
+      if(available.length>1){
+        tracks.hidden=false;
+        tracks.innerHTML='<option value="">Original audio</option>'+available.map(a=>'<option value="'+Number(a.Index)+'">'+esc(a.DisplayTitle||a.Language||'Track '+a.Index)+'</option>').join('');
+        tracks.onchange=()=>{
+          restart=v.currentTime;started=false;alternate=tracks.value!=='';audioStream=false;
+          error.textContent='';
+          if(!alternate){v.src=source(item);return}
+          const url=new URL(only?streamUrl(item,'Transcode'):endpoint('/Videos/'+enc(item.Id)+'/stream.mp4',{
+            Static:false,VideoCodec:'h264',AudioCodec:'aac',EnableAutoStreamCopy:true,api_key:auth.token,DeviceId:device
+          }));
+          if(sourceInfo?.Id)url.searchParams.set('MediaSourceId',sourceInfo.Id);
+          url.searchParams.set('AudioStreamIndex',tracks.value);
+          v.src=url.href;
+        };
+      }
       v.onloadedmetadata=()=>{
+        if(!alternate&&v.audioTracks?.length>1){
+          const options=Array.from(v.audioTracks);
+          tracks.innerHTML=options.map((a,i)=>'<option value="'+i+'" '+(a.enabled?'selected':'')+'>'+esc(a.label||a.language||'Audio '+(i+1))+'</option>').join('');
+          tracks.hidden=false;tracks.onchange=()=>options.forEach((a,i)=>a.enabled=i===+tracks.value);
+        }
         if(dead)return;
         if(audioStream&&(!Number.isFinite(v.duration)||!v.seekable.length||Math.abs(v.duration-M.duration(item))>4)){fallback();return}
-        if(initial>=v.duration&&segment){error.textContent='This segment is outside the recording.';return}
-        v.currentTime=initial<v.duration?initial:0;
+        if(alternate&&restart>0&&!v.seekable.length){fallback();return}
+        if(restart>=v.duration&&segment){error.textContent='This segment is outside the recording.';return}
+        v.currentTime=restart<v.duration?restart:0;
         if(!queueMode&&Number.isFinite(v.duration))ticks.innerHTML=rows.map((r,j)=>`<button data-gig-step="${j}" title="${esc(r.name)}" style="left:${r.start/v.duration*100}%"></button>`).join('');
         started=true;show(M.at(rows,v.currentTime));v.play().catch(()=>{});
       };
       v.ontimeupdate=tick;v.onseeked=tick;v.onended=finish;
       let audioStream=only;
       function fallback(){
+        if(alternate){error.textContent='Selected audio unavailable. Using original stream.';tracks.value='';alternate=false}
         audioStream=false;started=false;v.src=source(item);
       }
-      v.onerror=()=>{if(audioStream){fallback();return}error.textContent='Cannot play this recording. Check the Jellyfin server and video codec.'};
-      v.volume=volume;
+      v.onerror=()=>{if(audioStream||alternate){fallback();return}error.textContent='Cannot play this recording. Check the Jellyfin server and video codec.'};
+      v.volume=transition==='Fade'?0:volume;
       v.src=audioStream?streamUrl(item,'Transcode'):source(item);
       const poll=setInterval(tick,120);
       release=()=>{
         dead=true;clearTimeout(timer);clearInterval(poll);
-        if(!ended)remember();volume=v.volume;
+        if(!ended)remember();if(transition!=='Fade')volume=v.volume;
         v.ontimeupdate=v.onended=v.onseeked=v.onloadedmetadata=v.onerror=null;v.pause();v.removeAttribute('src');v.load();
       };
     }
     let idle;
     function wake(){
       frame.classList.remove('gig-idle');clearTimeout(idle);
-      if(mode==='show')idle=setTimeout(()=>{if(!media.paused)frame.classList.add('gig-idle')},3200);
+      if((mode==='show'||mode==='audience'))idle=setTimeout(()=>{if(!media.paused)frame.classList.add('gig-idle')},3200);
     }
     screen.onpointermove=wake;screen.onfocusin=wake;wake();
     function appearance(){
       stage.classList.toggle('gig-audio',only);get('[data-audio]').textContent=only?'Show video':'Audio only';
-      get('[data-skip]').hidden=queueMode||extra;get('[data-lyrics]').hidden=extra;
+      get('[data-mark]').hidden=extra;get('[data-skip]').hidden=queueMode||extra||mode==='audience';get('[data-lyrics]').hidden=extra;
     }
     screen.onclick=e=>{
       e.stopPropagation();const d=e.target.closest('button')?.dataset;if(!d)return;
       if('close' in d)screen.close();
       if('audio' in d){only=!only;openAt(active,media.currentTime);appearance()}
+      if('mark' in d){
+        const x=queueMode?find(playlist[active].concert):first,t=media.currentTime,marks=st.data.marks;
+        const label=rowsFor(x).filter(r=>r.start<=t).at(-1)?.name||x.Name;
+        if(save({marks:{...marks,[x.Id]:[...(marks[x.Id]||[]),{t,label}]}}))get('[data-mark]').textContent='Saved · '+M.clock(t);
+      }
       if('set' in d)drawer.hidden=!drawer.hidden;
       if('skip' in d){skip=!skip;get('[data-skip]').textContent='Skip speech: '+(skip?'on':'off')}
       if('lyrics' in d){lyrics=!lyrics;get('[data-lyrics]').textContent=lyrics?'Lyrics: on':'Lyrics';idx=-2}
@@ -389,6 +598,11 @@ const SagaLive=(()=>{
   function action(e){
     const b=e.target.closest('button');if(!b)return;
     const d=b.dataset,st=context(),data=st.data;
+    if(d.liveExplorer){
+      const take=linked({Id:d.liveExplorer})[0];if(take)explorer(take);return;
+    }
+    if('archive' in d)return archive();
+    if('dream' in d)return dream(+d.dream);
     if('liveConfig' in d)return configure();
     if('liveReload' in d){state=null;Saga26.resetVideos();render();return}
     if(d.gig){dialog.close();setPlayerExpanded(false);route=d.gig;view='concerts';$('#search').value='';render();$('.shell').scrollTop=0;return}
@@ -398,8 +612,14 @@ const SagaLive=(()=>{
     }
     const lists=[data.queue,data.favorites,...data.lists.map(l=>l.refs)];
     if('liveList' in d){
-      const list=lists[+d.liveList].map(resolve).filter(Boolean);
-      if(list.length)play(find(list[0].concert),0,'watch',list);return;
+      const design=data.lists[+d.liveList-2];
+      const list=lists[+d.liveList].map(resolve).filter(Boolean).map(r=>{
+        if(!design?.applause)return r;
+        const rows=rowsFor(find(r.concert));let j=rows.findIndex(x=>same(x,r))+1;
+        while(rows[j]?.type==='Audience')r.end=rows[j++].end;
+        return r;
+      });
+      if(list.length)play(find(list[0].concert),0,'watch',list,false,design?.transition);return;
     }
     if('unqueue' in d){
       const i=+d.unqueue,refs=lists[i].filter((_,j)=>j!==+d.slot);
@@ -414,11 +634,22 @@ const SagaLive=(()=>{
     }
     if('deleteLive' in d){
       if(b.textContent!=='Confirm'){b.textContent='Confirm';return}
-      if(save({lists:data.lists.filter((_,i)=>i!==+d.deleteLive)}))render();return;
+      if(save({lists:data.lists.filter((_,i)=>i!==+d.deleteLive)})){
+        const poster=data.lists[+d.deleteLive]?.poster;
+        if(poster)photoStore(st.key+':'+poster,null).catch(()=>{});
+        render();
+      }return;
     }
     if(view!=='concerts'||!route)return;
     const x=find(route);if(!x)return;
     const rows=rowsFor(x);
+    if('memory' in d)return memories(x);
+    if('compareGigs' in d)return compareGigs(x);
+    if('exploreTake' in d)return explorer(rows[+d.exploreTake]);
+    if('seekMark' in d)return play(x,data.marks[x.Id][+d.seekMark].t);
+    if('dropMark' in d){
+      if(save({marks:{...data.marks,[x.Id]:data.marks[x.Id].filter((_,i)=>i!==+d.dropMark)}}))draw();return;
+    }
     if('concertPlay' in d)play(x,d.concertPlay==='restart'?0:sec(x),d.concertPlay);
     if('jumpGig' in d)play(x,rows[d.jumpGig].start);
     if('liveStudio' in d)studio(x);

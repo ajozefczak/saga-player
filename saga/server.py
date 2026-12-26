@@ -12,7 +12,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
 
-from . import config, tagging
+from . import config, tagging, tv_remote
 from .paths import VERSION, WEB_DIR
 
 log = logging.getLogger("saga.server")
@@ -201,6 +201,7 @@ def _show(h: Handler, _body: dict) -> dict:
 
 ROUTES: dict[tuple[str, str], Callable[..., Any]] = {
     ("GET", "/api/status"): _status,
+    ("POST", "/api/tv-remote"): tv_remote.control,
     ("POST", "/api/config"): _config,
     ("POST", "/api/yt/info"): _info,
     ("POST", "/api/meta/search"): _search,

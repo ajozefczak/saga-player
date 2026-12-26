@@ -160,3 +160,31 @@ Undo/redo in Studio applies to the current draft (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z
 Check names, mark spoken intervals as Speech and save. A segment ends at the next marker or the end of the video. TXT export contains times and titles only. Edits do not change Jellyfin files. Saved Song, Encore and Instrumental segments with known ends can appear in Saga TV. Link a song to its studio recording for lyrics and Canvas.
 
 Queue individual performances or the musical parts of the whole set. Save a concert queue as a separate playlist. Positions, journal, favorites, setlists and concert playlists are local to this device, server and account.
+
+## Saga TV · On air
+
+Open Music Videos → TV Guide. Channel numbers follow the current lineup. Use Up/Down, digits, or the channel buttons. **From start** replays this slot, **Live** returns to wall-clock time. Pausing or seeking leaves live mode. PiP is available for videos when supported by the host. A change of media may end PiP.
+
+The guide and player use the same local-day schedule, even when Saga is closed. No background playback is needed. Broadcast history reconstructs the previous 24 hours from today's library and rules; changes can alter it. The day resets at local midnight. Missing durations use 3:30. Failed media can fall back to audio or advance into replay.
+
+In Channel Studio separate artists with semicolons. Select a default programme, then optionally enter daily changes, one per line:
+
+    0 Rotation
+    16 New Arrivals
+    18 Artist Takeover
+    19 Battle of the Bands
+    20 The Countdown
+    21 Live After Dark
+    23 Midnight Cinema
+
+Changes begin after the current track. Festival Weekend uses concert or festival material on Saturdays and Sundays. Unplugged and Midnight Cinema use metadata. Through the Years follows one artist, Forgotten Gems favours low play counts. Unsupported selections fall back to Rotation. Rotation weights are relative; zero excludes a source. Artist spacing is best effort. A station break is a library video every sixth slot.
+
+**Remote** → Enable phone remote starts a separate temporary HTTP listener on a private IPv4 interface. Only use on trusted Wi-Fi: traffic including the code is unencrypted. Open the displayed URL in a phone browser and enter the code. Commands are limited to channel up/down, pause/resume, replay, live and retro. Close Remote or TV to disconnect; the listener expires if Saga stops polling. Windows Firewall may block connections.
+
+## Concert archive and Dream Concert
+
+Concerts → Timeline & map filters shows by artist and tour. Edit Concert memories on a recording to supply the tour, date, venue, audience size, vocals, signed decimal latitude/longitude, rating, notes and pictures. The map is schematic. Posters, tickets and photos are resized and stored in local IndexedDB; metadata, plays and bookmarks use local storage for this account. No uploads to Jellyfin. Extras depend on Jellyfin special features.
+
+Use Versions in the setlist or Live Performance Explorer under Song Relationships. Explicit song links take precedence over matching title and artist. Live Essentials counts played musical sections after ten seconds or half a short performance. Audience mode keeps spoken parts and crowd sound. Multi-track playback depends on native audio track support or a compatible Jellyfin stream; unsupported selections revert to the original.
+
+Dream Concert starts with your concert queue. Add and reorder segments, upload a poster, choose cuts or fades, and optionally include subsequent sections marked Audience. The result is a local playlist, not a rendered video.

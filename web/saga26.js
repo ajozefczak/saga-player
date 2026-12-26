@@ -45,6 +45,7 @@ const Saga26=(()=>{
       ${group.map(x=>`<div class="version-row"><button class="variant" data-compare="${esc(x.Id)}">${itemLine(x)}</button>
         <button data-prefer="${esc(x.Id)}" title="Preferred in Your Sagas" aria-label="Prefer ${esc(x.Name)}" aria-pressed="${idx.pick(x)===x.Id}">${idx.pick(x)===x.Id?'★':'☆'}</button>
         ${group.length>1?`<button data-separate="${esc(x.Id)}">Separate</button>`:''}</div>`).join('')}
+      ${SagaLive.linked(s).length?'<button class="chip" data-live-explorer="'+esc(s.Id)+'">Live Performance Explorer</button>':''}
       ${SagaLive.linked(s).map(SagaLive.partButton).join('')}
       <p>Click a recording to play or compare at the same relative position. ★ selects the version for Your Sagas.</p>
       <label>Link a recording or cover<input id="versionQuery" placeholder="Search title, artist or album"></label>
@@ -176,14 +177,15 @@ const Saga26=(()=>{
     const artists=[...new Set(items.flatMap(v=>[...(v.Artists||[]),C.artist(v.song||v)]).filter(Boolean))].sort();
     const option=(id,name)=>`<option value="${esc(id)}" ${id===filter?'selected':''}>${esc(name)}</option>`;
     const pool=channelPool(items),auto=C.stations(pool);
-    const custom=customChannels().map(r=>({name:r.name,items:pool.filter(item=>C.accepts(item,r))}));
+    const custom=customChannels().map(r=>({name:r.name,rules:r,breakItem:pool.find(x=>x.Id===r.ident),items:pool.filter(item=>Air.accepts(item,r))}));
+    const lineup=auto.concat(custom);
     main.innerHTML=pageHero({title:'Music Videos',lead:'Watch your library or tune in to Saga TV.',
       meta:[items.length+' videos',artists.length+' artists',(auto.length+custom.length)+' channels']})+
-      pageBody(`<div class="chips"><button class="primary" data-config-tv>＋ Create channel</button><button class="chip" data-refresh-tv>Refresh</button></div>
+      pageBody(`<div class="chips"><button class="primary" data-config-tv>＋ Channel Studio</button><button class="chip" id="airGuideOpen">TV Guide</button><button class="chip" data-refresh-tv>Refresh</button></div>
       <section id="tvStations"><div class="sectionhead"><h2>Saga TV</h2></div>
       <div class="stations">${stationCards(auto)}</div>
       ${!auto.length&&!collection.loading?'<p class="subtext">Automatic channels appear when a genre has at least three tracks.</p>':''}
-      ${custom.length?`<div class="sectionhead"><h2>Your channels</h2></div><div class="stations">${stationCards(custom,true)}</div>`:''}</section>
+      ${custom.length?`<div class="sectionhead"><h2>Your channels</h2></div><div class="stations">${stationCards(custom,true,auto.length)}</div>`:''}</section>
       ${collection.loading?'<p role="status">Loading Jellyfin music videos…</p>':''}
       ${collection.error?`<p role="alert">${esc(collection.error)} Use Refresh to retry.</p>`:''}
       <div class="sectionhead"><h2>Video library</h2><button data-new-list>＋ Video playlist</button></div>
@@ -191,10 +193,11 @@ const Saga26=(()=>{
       <select id="videoArtist" aria-label="Artist"><option value="">All artists</option>${artists.map(a=>`<option ${C.norm(a)===C.norm(artistFilter)?'selected':''}>${esc(a)}</option>`).join('')}</select>
       <select id="videoView" aria-label="Video collection">${option('all','Recently added')+option('resume','Continue watching')+option('live','Live & concerts')+lists.map((l,i)=>option('list'+i,l.name)).join('')}</select>
       <button class="chip" id="watchAll">▶ Play all</button></div>${tileToolbar('videos',items.length)}<div class="cards tile-grid clip-grid" id="videoGrid" ${tileGridAttrs('videos')}></div>`);
+    $('#airGuideOpen').onclick=()=>guide(lineup);
     $('#tvStations').onclick=e=>{
       const b=e.target.closest('button');if(!b)return;
       if(b.dataset.editTv!==undefined)configure(+b.dataset.editTv);
-      else if(b.dataset.tune)tune((b.dataset.tune==='custom'?custom:auto)[+b.dataset.number]);
+      else if(b.dataset.tune)tune((b.dataset.tune==='custom'?custom:auto)[+b.dataset.number],lineup);
     };
     const draw=()=>{
       const list=lists.find((l,i)=>filter==='list'+i);
@@ -236,13 +239,13 @@ const Saga26=(()=>{
     const old=read('channel',null);
     return old?[{...old,name:'My Channel'}]:[];
   }
-  function stationCards(stations,custom=false){
+  function stationCards(stations,custom=false,base=0){
     return stations.map(({name,items},index)=>{
       const hue=[...name].reduce((h,ch)=>(h*31+ch.charCodeAt(0))%360,0);
       const videos=items.filter(item=>item.video).length;
       return `<article class="station" style="--hue:${hue}">
         <button class="station-play" data-tune="${custom?'custom':'auto'}" data-number="${index}" ${items.length?'':'disabled'}>
-        <i>${items.length?'▶':'—'} &nbsp; ${custom?'CUSTOM':'CH '+String(index+1).padStart(2,'0')}</i>
+        <i>${items.length?'▶':'—'} &nbsp; ${'CH '+String(base+index+1).padStart(2,'0')}</i>
         <b>${esc(name)}</b><small>${items.length?items.length+' tracks · '+videos+' videos':'No matches · edit rules'}</small></button>
         ${custom?`<button class="station-edit" data-edit-tv="${index}" aria-label="Edit ${esc(name)}">Edit</button>`:''}</article>`;
     }).join('');
@@ -250,15 +253,29 @@ const Saga26=(()=>{
   function configure(index=-1){
     if(needConnection())return;
     const session=auth,channels=customChannels(),r=channels[index]||{},pool=channelPool(videos());
-    modal(`<h2>${index<0?'New channel':'Edit channel'}</h2><form id="tvRules">
+    modal(`<h2>Channel Studio</h2><form id="tvRules">
       <label>Channel name<input required maxlength="54" name="title" value="${esc(r.name)}" placeholder="Night drive"></label>
       <label>Genre contains<input name="genre" value="${esc(r.genre)}" list="tvTags" placeholder="Any genre"></label>
       <datalist id="tvTags">${[...new Set(pool.flatMap(item=>item.Genres||[]))].sort().map(g=>`<option value="${esc(g)}"></option>`).join('')}</datalist>
-      <label>Artist contains<input name="artist" value="${esc(r.artist)}" placeholder="Any artist"></label>
+      <label>Artists · separate with ;<input name="artist" value="${esc(r.artist)}" placeholder="Any artist"></label>
       <div class="studio-pair"><label>From year<input name="from" type="number" min="1" max="9999" value="${esc(r.from)}"></label>
       <label>Until year<input name="to" type="number" min="1" max="9999" value="${esc(r.to)}"></label></div>
       <label class="shelf-check"><input name="only" type="checkbox" ${r.only?'checked':''}> Videos only</label>
       <label class="shelf-check"><input name="live" type="checkbox" ${r.live?'checked':''}> Live performances only</label>
+      <h3>Programming</h3>
+      <label>Default show<select name="program">${Air.names.map(n=>`<option ${n===r.program?'selected':''}>${n}</option>`).join('')}</select></label>
+      <p>Optional daily changes · one per line, hour and show name. Shows start after the current track. Empty shows use Rotation.</p>
+      <textarea name="plan" rows="4" placeholder="0 Rotation&#10;18 Artist Takeover&#10;21 Live After Dark">${esc((r.blocks||[]).map(b=>b.hour+' '+b.program).join('\n'))}</textarea>
+      <label>Minimum artist gap in minutes (when possible)<input name="gap" type="number" min="0" max="240" value="${r.gap||0}"></label>
+      <p>Rotation weights · set zero to exclude a source. Ordered shows use their own sequence.</p>
+      <div class="studio-pair">${['audio','clips','concerts'].map((k,i)=>`<label>${['Canvas / audio','Videos','Concerts'][i]}<input required type="number" min="0" max="100" name="${k}" value="${r[k]??1}"></label>`).join('')}</div>
+      <label>Station break every sixth slot<select name="ident"><option value="">Off</option>${pool.filter(x=>x.video&&!x.segment).map(x=>`<option value="${esc(x.Id)}" ${r.ident===x.Id?'selected':''}>${esc(x.Name)}</option>`).join('')}</select></label>
+      <h3>On-screen graphics</h3>
+      <label>Logo image<input id="airLogo" type="file" accept="image/*"></label>
+      <label class="shelf-check"><input id="airClear" type="checkbox"> Remove saved logo</label>
+      <div class="studio-pair"><label>Accent<input type="color" name="accent" value="${esc(r.accent||'#d3fc83')}"></label>
+      ${[['corner','Logo',['Top left','Bottom left','Bottom right']],['effect','Titles',['Slide','Fade','Still']]].map(([k,label,options])=>`<label>${label}<select name="${k}">${options.map(n=>`<option ${r[k]===n?'selected':''}>${n}</option>`).join('')}</select></label>`).join('')}</div>
+      ${[['retro','Retro TV · 4:3'],['news','Library news ticker']].map(([k,label])=>`<label class="shelf-check"><input type="checkbox" name="${k}" ${r[k]?'checked':''}>${label}</label>`).join('')}
       <p class="subtext" role="status" id="tvMatches"></p>
       <div class="chips"><button class="primary">Save channel</button>${index<0?'':'<button type="button" class="chip" id="tvDelete">Delete</button>'}</div></form>`);
     const form=$('#tvRules'),status=$('#tvMatches');
@@ -272,11 +289,23 @@ const Saga26=(()=>{
     }
     form.oninput=()=>{
       const rules=values();
-      status.textContent=pool.filter(item=>C.accepts(item,rules)).length+' matching tracks';
+      status.textContent=pool.filter(item=>Air.accepts(item,rules)).length+' matching tracks';
     };
     form.oninput();
-    form.onsubmit=e=>{
+    form.onsubmit=async e=>{
       e.preventDefault();const rules=values();
+      rules.blocks=rules.plan.split(/\r?\n/).filter(x=>x.trim()).map(x=>{
+        const [h,...words]=x.trim().split(/\s+/);
+        return {hour:Number(h),program:words.join(' ')};
+      });
+      delete rules.plan;
+      if(rules.blocks.some(b=>!Number.isInteger(b.hour)||b.hour<0||b.hour>23||!Air.names.includes(b.program))||new Set(rules.blocks.map(b=>b.hour)).size!==rules.blocks.length)
+        return status.textContent='Use a unique hour (0–23) and an exact show name on each line.';
+      if(!pool.some(x=>Air.accepts(x,rules)))return status.textContent='No matches. Check filters and weights.';
+      const file=$('#airLogo').files[0];
+      try{rules.logo=file?await sagaPhoto(file,220):$('#airClear').checked?'':r.logo}
+      catch(err){status.textContent=err.message;return}
+      if(!form.isConnected||session!==auth)return;
       if(!rules.name)return status.textContent='Enter a channel name.';
       if(channels.some((c,i)=>i!==index&&C.norm(c.name)===C.norm(rules.name)))return status.textContent='This name is already in use.';
       if(rules.from&&rules.to&&+rules.from>+rules.to)return status.textContent='Check the year range.';
@@ -288,13 +317,43 @@ const Saga26=(()=>{
       channels.splice(index,1);commit();
     };
   }
-  function tune(station){
-    if(needConnection()||!station)return;
-    const pool=station.items.slice();
-    for(let i=pool.length-1;i>0;i--){
-      const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];
+  const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  function schedule(station,stamp=Date.now()){
+    const key=new Date(stamp).toDateString();
+    if(station.date!==key){station.entries=Air.day(station,stamp);station.date=key}
+    return station.entries;
+  }
+  function guide(lineup){
+    modal('<h2>TV Guide</h2><div class="chips"><button class="chip" id="airPast">Broadcast history</button><button class="chip" id="airNow">On air & next</button></div><div id="airGuide"></div>');
+    const host=$('#airGuide');
+    let history=false;
+    function show(past){
+      history=past;
+      const t=Date.now()/1000;
+      host.innerHTML='<p>'+(past?'Previous 24 hours · reconstructed from current rules':'Local time · select a channel to watch live')+'</p>'+lineup.map((st,i)=>{
+        const today=schedule(st),index=Air.current(today,t);
+        if(index<0)return '';
+        let slots=past?today.slice(0,index):today.slice(index,index+9);
+        if(past)slots=Air.day(st,today[0].start*1000-1).concat(slots).filter(x=>x.end>t-86400).reverse();
+        else if(slots.length<9)slots=slots.concat(Air.day(st,today.at(-1).end*1000).slice(0,9-slots.length));
+        return '<h3><button data-air="'+i+'">'+(i+1)+' · '+esc(st.name)+' ▶</button></h3><div class="air-rail">'+slots.map((x,j)=>
+          '<div><strong>'+clock(x.start)+' – '+clock(x.end)+'</strong><small>'+esc(x.program)+'</small><b>'+esc(x.item.Name)+'</b>'+esc(C.artist(x.item))+'</div>').join('')+'</div>';
+      }).join('')||'Create a channel with matching tracks first.';
     }
-    broadcast(pool,station.name,true);
+    const updateGuide=setInterval(()=>{
+      if(!host.isConnected||!dialog.open){clearInterval(updateGuide);return}
+      if(!history){
+        const rails=[...host.querySelectorAll('.air-rail')].map(e=>e.scrollLeft);
+        show(false);host.querySelectorAll('.air-rail').forEach((el,i)=>el.scrollLeft=rails[i]||0);
+      }
+    },30000);
+    dialog.addEventListener('close',()=>clearInterval(updateGuide),{once:true});
+    host.onclick=e=>{const b=e.target.closest('[data-air]');if(b){dialog.close();tune(lineup[+b.dataset.air],lineup)}};
+    $('#airPast').onclick=()=>show(true);$('#airNow').onclick=()=>show(false);show(false);
+  }
+  function tune(station,lineup=[station]){
+    if(needConnection()||!station?.items.length)return;
+    broadcast(station.items,station.name,true,{station,lineup});
   }
   async function tuneGenre(name){
     if(needConnection())return;
@@ -304,7 +363,7 @@ const Saga26=(()=>{
     tune({name,items:channelPool(videos()).filter(item=>item.Genres?.some(g=>C.norm(g)===C.norm(name)))});
   }
   let live=null;
-  function broadcast(list,station,channel){
+  function broadcast(list,station,channel,air=null){
     if(needConnection())return;
     if(!list.length)return toast('Nothing matches this channel. Check genres, years or channel rules.');
     if(live)return;
@@ -320,11 +379,11 @@ const Saga26=(()=>{
     let position=0,cleanup=()=>{},volume=audio.volume,failures=0;
     function finish(){
       if(live!==screen)return;
-      cleanup();live=null;screen.remove();
+      clearTimeout(digitTimer);clearTimeout(boundary);stopRemote();cleanup();live=null;screen.remove();
       if(session===auth&&wasPlaying&&current===previousSong&&previous===mediaForControls()&&previous.paused)previous.play().catch(()=>{});
       if(view==='videos'&&session===auth&&!$('#search').value.trim())renderVideos();
     }
-    screen.onclose=finish;
+    screen.onclose=()=>{if(!screen.open)finish()};
     const stopTv=()=>{if(screen.open)screen.close()};
     listenForMusic();
     function listenForMusic(){
@@ -332,7 +391,7 @@ const Saga26=(()=>{
       function onOtherMedia(event){
         if(event.target===audio||event.target===musicVideo)stopTv();
       }
-      screen.addEventListener('close',()=>document.removeEventListener('playing',onOtherMedia,true),{once:true});
+      screen.addEventListener('close',()=>{if(!screen.open)document.removeEventListener('playing',onOtherMedia,true)});
     }
     screen.addEventListener('keydown',e=>e.stopPropagation());
     screen.addEventListener('click',e=>e.stopPropagation());
@@ -350,8 +409,75 @@ const Saga26=(()=>{
         e.preventDefault();const m=stage.querySelector('.tv-media');if(m)m.paused?m.play().catch(()=>{}):m.pause();
       }
     };
+    let airIndex=air?.lineup.indexOf(air.station),slots=[],offset=0,onAir=!!air,digits='',digitTimer,stopRemote=()=>{},boundary;
+    const tools=screen.querySelector('.tv-tools');
+    function surf(direction){
+      for(let j=0;j<air.lineup.length;j++){
+        airIndex=(airIndex+direction+air.lineup.length)%air.lineup.length;
+        if(air.lineup[airIndex].items.length)return join();
+      }
+    }
+    function join(){
+      if(!screen.open||auth!==session)return;
+      const st=air.lineup[airIndex],rules=st.rules||{},t=Date.now()/1000;
+      if(air.station!==st)air.retro=undefined;
+      air.station=st;onAir=true;
+      slots=schedule(st);const i=Air.current(slots,t);
+      slots=slots.slice(i);if(slots.length<2)slots=slots.concat(Air.day(st,slots.at(-1).end*1000));
+      list=slots.map(x=>x.item);offset=t-slots[0].start;
+      const brand=screen.querySelector('.tv-brand');
+      brand.innerHTML=(rules.logo?'<img alt="" src="'+esc(rules.logo)+'">':'<strong>ᛋ</strong>')+' '+(airIndex+1)+' · '+esc(st.name);
+      brand.dataset.corner=rules.corner||'Top left';
+      screen.style.setProperty('--air',rules.accent||'#d3fc83');
+      screen.dataset.effect=rules.effect||'Slide';
+      screen.classList.toggle('retro',air.retro??!!rules.retro);
+      screen.querySelector('.air-news').textContent=rules.news?'NEW IN YOUR LIBRARY   •   '+air.news:'';
+      failures=0;switchTo(0);
+    }
+    function command(key){
+      if(!screen.open||auth!==session)return;
+      const m=stage.querySelector('.tv-media');
+      if(key==='next'||key==='prev')surf(key==='next'?1:-1);
+      if(key==='live')join();
+      if(key==='start'){onAir=false;offset=0;switchTo(position)}
+      if(key==='pause'&&m){clearTimeout(boundary);onAir=false;m.paused?m.play().catch(()=>{}):m.pause()}
+      if(key==='retro'){air.retro=screen.classList.toggle('retro');}
+      if(key==='pip'&&m?.requestPictureInPicture){
+        m.requestPictureInPicture().then(()=>{
+          if(!screen.open)return;
+          screen.close();screen.show();
+          screen.classList.add('air-floating');
+          screen.oncancel=e=>{if(screen.classList.contains('air-floating'))e.preventDefault()};
+          m.addEventListener('leavepictureinpicture',()=>{if(screen.open){screen.classList.remove('air-floating');screen.close();screen.showModal()}},{once:true});
+        }).catch(()=>{tools.querySelector('[data-cmd="pip"]').textContent='PiP unavailable'});
+      }
+    }
+    if(air){
+      air.news=[...songs].sort((a,b)=>String(b.DateCreated||'').localeCompare(String(a.DateCreated||''))).slice(0,8).map(x=>C.artist(x)+' — '+x.Name).join('   •   ');
+      tools.insertAdjacentHTML('beforeend','<button data-cmd="start">From start</button><button data-cmd="live">Live</button><button data-cmd="retro">Retro</button><button data-cmd="pip">PiP</button><button data-cmd="remote">Remote</button><output></output>');
+      screen.querySelector('.tv-frame').insertAdjacentHTML('beforeend','<div class="air-news"></div><div class="air-pair" hidden></div>');
+      const pair=screen.querySelector('.air-pair');
+      tools.onclick=e=>{
+        const cmd=e.target.closest('button')?.dataset.cmd;
+        if(cmd==='remote'){
+          if(pair.hidden){pair.hidden=false;stopRemote=airRemote(pair,command)}
+          else{pair.hidden=true;stopRemote()}
+        }else if(cmd)command(cmd);
+      };
+      screen.addEventListener('keydown',e=>{
+        if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();surf(e.key==='ArrowUp'?1:-1)}
+        if(/^\d$/.test(e.key)){
+          digits=(digits+e.key).slice(-3);tools.querySelector('output').textContent=digits;
+          clearTimeout(digitTimer);digitTimer=setTimeout(()=>{
+            if(air.lineup[+digits-1]?.items.length){airIndex=+digits-1;join()}
+            digits='';tools.querySelector('output').textContent='';
+          },750);
+        }
+      });
+      prev.onclick=()=>surf(-1);nextBtn.onclick=()=>surf(1);
+    }
     function switchTo(i,audioOnly=false,mp3=false){
-      cleanup();cleanup=()=>{};
+      clearTimeout(boundary);cleanup();cleanup=()=>{};
       if(session!==auth||!screen.open){screen.close();return}
       position=i;
       const item=list[i],movie=item.video&&!audioOnly,s=item.song||item;
@@ -362,11 +488,26 @@ const Saga26=(()=>{
         <div class="tv-info"><span>${movie?'MUSIC VIDEO':'NOW PLAYING'}</span><b>${esc(item.Name)}</b>${esc(artist)}</div>
         <div class="tv-next" hidden>UP NEXT · ${esc(upcoming&&(C.artist(upcoming)||upcoming.Name))}</div>
         <button class="tv-retry" hidden>Play</button>`;
+      if(air){
+        if(slots[i].program==='Station break'||i===0&&air.ident!==air.station){
+          const ident=document.createElement('div');ident.className='air-ident';
+          ident.innerHTML=screen.querySelector('.tv-brand').innerHTML;
+          stage.append(ident);air.ident=air.station;
+        }
+        const label=stage.querySelector('.tv-info span');
+        label.textContent=(onAir?'LIVE':'REPLAY')+' · '+slots[i].program+' · '+clock(slots[i].start);
+        if(upcoming){
+          const imageItem=upcoming.segment?SagaLive.find(upcoming.segment.concert):upcoming;
+          const thumb=imageItem?.ImageTags?.Primary?imageItem:upcoming.song||imageItem;
+          if(thumb)stage.querySelector('.tv-next').insertAdjacentHTML('afterbegin',art(thumb));
+        }
+        tools.querySelector('[data-cmd="pip"]').hidden=!movie||!document.pictureInPictureEnabled;
+      }
       const media=stage.querySelector('.tv-media'),info=stage.querySelector('.tv-info'),nextLabel=stage.querySelector('.tv-next'),retry=stage.querySelector('.tv-retry');
       stage.classList.toggle('tv-audio',!movie);
       const stopCanvas=movie?()=>{}:tvCanvas(stage.querySelector('.tv-canvas'),s,media);
       const canResume=movie&&!channel&&item.video.kind==='jellyfin';
-      let disposed=false,timeout,last=0;
+      let disposed=false,timeout,last=0,waiting=false;
       function remember(){
         if(!canResume||session!==auth||!media.duration)return;
         if(media.currentTime>=5&&media.duration-media.currentTime>4)resume[item.Id]=Math.floor(media.currentTime);
@@ -380,7 +521,13 @@ const Saga26=(()=>{
       media.volume=volume;
       if(movie)stage.querySelector('.tv-visual').hidden=true;
       media.onloadedmetadata=()=>{
-        if(item.segment)media.currentTime=item.segment.start;
+        if(disposed)return;
+        if(air){
+          const elapsed=onAir?Math.max(0,Date.now()/1000-slots[i].start):offset;
+          if(onAir&&elapsed>=slots[i].end-slots[i].start)return join();
+          media.currentTime=(item.segment?.start||0)+elapsed;
+          play();
+        }else if(item.segment)media.currentTime=item.segment.start;
         else if(canResume&&resume[item.Id]&&resume[item.Id]<media.duration-3)media.currentTime=resume[item.Id];
       };
       media.ontimeupdate=()=>{
@@ -388,15 +535,32 @@ const Saga26=(()=>{
         if(auth!==session){screen.close();return}
         if(item.segment&&media.currentTime>=item.segment.end){media.onended();return}
         if(item.segment&&media.currentTime<item.segment.start-.1){media.currentTime=item.segment.start;return}
-        const t=media.currentTime-(item.segment?.start||0),left=(item.segment?.end||media.duration)-media.currentTime;
+        const t=media.currentTime-(item.segment?.start||0),left=onAir?slots[i].end-Date.now()/1000:(item.segment?.end||media.duration)-media.currentTime;
+        if(air&&!onAir)info.querySelector('span').textContent='REPLAY · '+slots[i].program;
         info.classList.toggle('tv-away',t>7&&left>9);
         nextLabel.hidden=!upcoming||!(left<=9);
         if(t-last>10){last=t;remember()}
       };
-      media.onplaying=()=>{failures=0;retry.hidden=true;stage.classList.add('on-air')};
-      media.onpause=()=>stage.classList.remove('on-air');
+      if(air)media.onseeking=()=>{
+        if(!disposed&&Math.abs(media.currentTime-(item.segment?.start||0)-(Date.now()/1000-slots[i].start))>2)onAir=false;
+      };
+      media.onplaying=()=>{
+        if(disposed)return;
+        if(air&&onAir){
+          clearTimeout(boundary);boundary=setTimeout(()=>{if(!disposed&&onAir)join()},Math.max(10,slots[i].end*1000-Date.now()));
+        }
+        failures=0;retry.hidden=true;stage.classList.add('on-air')};
+      media.onpause=()=>{if(air&&!disposed&&!waiting&&!media.ended){onAir=false;clearTimeout(boundary)};stage.classList.remove('on-air')};
       media.onended=()=>{
         if(disposed)return;
+        if(air){
+          if(waiting)return;
+          if(onAir&&Date.now()/1000>=slots[i].end-.75){
+            waiting=true;media.pause();
+            clearTimeout(boundary);boundary=setTimeout(join,Math.max(5,slots[i].end*1000-Date.now()));return;
+          }
+          onAir=false;offset=0;if(!list[i+1])return join();
+        }
         if(upcoming)switchTo((i+1)%list.length);else screen.close();
       };
       media.onerror=()=>{
@@ -404,14 +568,14 @@ const Saga26=(()=>{
         if(movie&&item.song){switchTo(i,true);return}
         if(!movie&&!mp3){switchTo(i,true,true);return}
         retry.textContent='Unavailable · Retry';retry.hidden=false;
-        if(++failures<list.length&&upcoming)timeout=setTimeout(()=>switchTo((i+1)%list.length),1800);
+        if(++failures<Math.min(5,list.length)&&upcoming)timeout=setTimeout(()=>{if(air){onAir=false;offset=0}switchTo((i+1)%list.length)},1800);
       };
       const play=()=>media.play().catch(()=>{if(!disposed)retry.hidden=false});
       retry.onclick=()=>media.error?switchTo(i):play();
       media.src=movie?videoFrameUrl(item.video):streamUrl(s,mp3?'Transcode':'DirectPlay');
-      play();
+      if(!air)play();else media.load();
     }
-    screen.showModal();switchTo(0);
+    screen.showModal();if(air)join();else switchTo(0);
   }
   let hover=null;
   function endPreview(){
