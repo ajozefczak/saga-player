@@ -174,8 +174,7 @@ const SagaLive=(()=>{
   }
   function memoryCard(x){
     const m=meta(x),p=m.images||[],marks=context().data.marks[x.Id]||[];
-    return `<div class="chips"><button class="chip" data-memory>Concert memories</button><button class="chip" data-compare-gigs>Compare setlists</button></div>
-      <p>${esc(venue(x))} ${m.attended?' · I was there':''} ${'★'.repeat(+m.rating||0)}</p><p style="white-space:pre-wrap">${esc(m.story)}</p>
+    return `<p>${esc(venue(x))} ${m.attended?' · I was there':''} ${'★'.repeat(+m.rating||0)}</p><p style="white-space:pre-wrap">${esc(m.story)}</p>
       ${p.length?'<div class="gig-photos">'+p.map(a=>picture(a.id,a.type)).join('')+'</div>':''}
       ${marks.length?'<h3>Bookmarks</h3>'+marks.map((m,i)=>`<div class="version-row"><button data-seek-mark="${i}">${M.clock(m.t)} · ${esc(m.label)}</button><button data-drop-mark="${i}">Remove</button></div>`).join(''):''}`;
   }
@@ -295,13 +294,13 @@ const SagaLive=(()=>{
       <div><button class="chip" data-view="concerts">← Concerts</button>
       ${item.ImageTags?.Logo?`<img class="gig-logo" src="${image(item,'Logo')}" alt="">`:''}
       <h1>${esc(item.Name)}</h1><p>${esc([artistOf(item),item.ProductionYear,kind(item),M.clock(M.duration(item))].filter(Boolean).join(' · '))}</p></div></section>`+
-      pageBody(`<div class="chips">
+      pageBody(`<div class="chips gig-actions">
         <button class="primary" data-concert-play="watch">▶ ${sec(item)?'Resume '+M.clock(sec(item)):'Watch concert'}</button>
         ${sec(item)?'<button class="chip" data-concert-play="restart">From start</button>':''}
-        <button class="chip" data-concert-play="audio">♫ Audio only</button>
-        <button class="chip" data-concert-play="show">Concert Experience</button>
         <button class="chip" data-pin-gig>${pinned?'Unpin':'Pin to shelf'}</button>
-        <button class="chip" data-live-studio>Setlist Studio</button></div>${memoryCard(item)}
+        <button class="chip" data-live-studio>Setlist Studio</button>
+        <button class="chip" data-compare-gigs>Compare setlists</button>
+        <button class="chip" data-memory>Concert memories</button></div>${memoryCard(item)}
         <div class="sectionhead"><h2>Setlist · ${rows.length}</h2><button data-queue-set>＋ Queue songs</button></div>
         <p class="subtext">${data.edits[item.Id]?'Your setlist':'Jellyfin chapters · check names and timing before using as songs'}. Select a title to continue from there, or queue just that performance.</p>
         ${rows.map((r,i)=>`<div class="gig-row">
@@ -319,7 +318,7 @@ const SagaLive=(()=>{
     api('/Items/'+enc(item.Id)+'/SpecialFeatures',{query:{UserId:auth.user}}).then(extras=>{
       if(!host.isConnected||st!==context()||!extras?.length)return;
       host.innerHTML='<h3>Behind the scenes & extras</h3>'+extras.map((x,i)=>`<button class="chip" data-extra="${i}">${esc(x.Name)}</button>`).join('');
-      host.onclick=e=>{const x=extras[e.target.dataset.extra];if(x)play(x,0,'watch',[],true)};
+      host.onclick=e=>{const x=extras[e.target.dataset.extra];if(x)play(x,0,[],true)};
     }).catch(()=>{});
   }
   function persist(item,rows){
@@ -411,7 +410,7 @@ const SagaLive=(()=>{
     };
     dialog.addEventListener('close',()=>{v.pause();v.removeAttribute('src');v.load()},{once:true});paint();
   }
-  function play(first,position=0,mode='watch',playlist=[],extra=false,transition='Cut'){
+  function play(first,position=0,playlist=[],extra=false,transition='Cut'){
     if(!first||playerDialog||needConnection())return;
     dialog.close();
     const st=context(),previous=mediaForControls(),playing=!previous.paused,old=current;
@@ -420,21 +419,34 @@ const SagaLive=(()=>{
     screen.className='gig-screen';
     screen.innerHTML=`<div class="gig-player"><div class="gig-stage"></div>
       <div class="gig-bar"><button data-prev title="Previous">⏮</button><button data-next title="Next">⏭</button>
-      <button data-audio>Audio only</button><select data-mix aria-label="Concert playback">
-        <option value="full">Full concert</option><option value="music">Music only</option>
-      </select><button data-lyrics>Lyrics</button>
-      <button data-mark>＋ Bookmark</button><select aria-label="Audio track" id="gigAudio" hidden></select><button data-set>Setlist</button><button data-full>Full screen</button><button data-close aria-label="Close">×</button></div>
+      <details class="gig-options"><summary>Playback</summary>
+        <div class="gig-pop">
+          <label>Output<select data-output><option value="video">Video + audio</option><option value="audio">Audio only</option></select></label>
+          <label>Concert<select data-mix><option value="full">Full concert</option><option value="music">Music only</option></select></label>
+          <select aria-label="Audio track" id="gigAudio" hidden></select>
+          <label class="gig-focus"><input type="checkbox" data-focus> Immersive view · auto-hide controls</label>
+        </div>
+      </details><button data-lyrics>Lyrics</button>
+      <button data-mark>＋ Bookmark</button><button data-set>Setlist</button><button data-full>Full screen</button><button data-close aria-label="Close">×</button></div>
       <div class="gig-drawer"></div></div>`;
     document.body.append(screen);
     const get=s=>screen.querySelector(s),stage=get('.gig-stage'),drawer=get('.gig-drawer'),frame=get('.gig-player');
-    let active=0,idx=-1,release=()=>{},volume=audio.volume,only=mode==='audio',musicOnly=false,lyrics=false,go,media;
+    let active=0,idx=-1,release=()=>{},volume=audio.volume,only=false,musicOnly=false,lyrics=false,go,media;
     const queueMode=playlist.length>0,mix=get('[data-mix]');
-    mix.hidden=queueMode||extra||!M.canFilter(rowsFor(first));
-    drawer.hidden=mode==='show'||extra;
-    function openAt(n,start){
+    const options=get('.gig-options'),output=get('[data-output]'),focus=get('[data-focus]');
+    mix.parentElement.hidden=queueMode||extra||!M.canFilter(rowsFor(first));
+    drawer.hidden=extra;
+    output.onchange=()=>{
+      only=output.value==='audio';
+      openAt(active,media.currentTime,!media.paused);
+      appearance();
+    };
+    focus.onchange=()=>{drawer.hidden=focus.checked||extra;wake()};
+    options.ontoggle=wake;
+    function openAt(n,start,autoplay=true){
       release();
       if(st!==context()||queueMode&&!playlist[n]){screen.close();return}
-      active=n;idx=-1;
+      active=n;idx=-1;output.disabled=true;
       const segment=playlist[n],item=segment?find(segment.concert):first;
       if(!item){screen.close();return}
       get('[data-mark]').textContent='＋ Bookmark';
@@ -527,7 +539,7 @@ const SagaLive=(()=>{
         tracks.hidden=false;
         tracks.innerHTML='<option value="">Original audio</option>'+available.map(a=>'<option value="'+Number(a.Index)+'">'+esc(a.DisplayTitle||a.Language||'Track '+a.Index)+'</option>').join('');
         tracks.onchange=()=>{
-          restart=v.currentTime;started=false;alternate=tracks.value!=='';audioStream=false;
+          autoplay=!v.paused;restart=v.currentTime;started=false;alternate=tracks.value!=='';audioStream=false;
           error.textContent='';
           if(!alternate){v.src=source(item);return}
           const url=new URL(only?streamUrl(item,'Transcode'):endpoint('/Videos/'+enc(item.Id)+'/stream.mp4',{
@@ -550,7 +562,7 @@ const SagaLive=(()=>{
         if(restart>=v.duration&&segment){error.textContent='This segment is outside the recording.';return}
         v.currentTime=restart<v.duration?restart:0;
         if(!queueMode&&Number.isFinite(v.duration))ticks.innerHTML=rows.map((r,j)=>`<button data-gig-step="${j}" class="${M.musical(r)?'':'gig-spoken'}" title="${esc(r.name)}" style="left:${r.start/v.duration*100}%"></button>`).join('');
-        started=true;show(M.at(rows,v.currentTime));if(musicOnly)tick();if(!ended)v.play().catch(()=>{});
+        started=true;output.disabled=false;show(M.at(rows,v.currentTime));if(musicOnly)tick();if(!ended&&autoplay)v.play().catch(()=>{});
       };
       v.ontimeupdate=tick;v.onseeked=tick;v.onended=finish;
       let audioStream=only;
@@ -558,7 +570,7 @@ const SagaLive=(()=>{
         if(alternate){error.textContent='Selected audio unavailable. Using original stream.';tracks.value='';alternate=false}
         audioStream=false;started=false;v.src=source(item);
       }
-      v.onerror=()=>{if(audioStream||alternate){fallback();return}error.textContent='Cannot play this recording. Check the Jellyfin server and video codec.'};
+      v.onerror=()=>{if(audioStream||alternate){fallback();return}output.disabled=false;error.textContent='Cannot play this recording. Check the Jellyfin server and video codec.'};
       v.volume=transition==='Fade'?0:volume;
       v.src=audioStream?streamUrl(item,'Transcode'):source(item);
       const poll=setInterval(tick,120);
@@ -571,19 +583,20 @@ const SagaLive=(()=>{
     let idle;
     function wake(){
       frame.classList.remove('gig-idle');clearTimeout(idle);
-      if(mode==='show')idle=setTimeout(()=>{if(media&&!media.paused)frame.classList.add('gig-idle')},3200);
+      if(focus.checked&&!options.open)idle=setTimeout(()=>{if(media&&!media.paused&&!options.open)frame.classList.add('gig-idle')},3200);
     }
-    screen.onpointermove=wake;screen.onpointerdown=wake;screen.onfocusin=wake;
+    screen.onpointermove=wake;
+    screen.onpointerdown=e=>{if(!options.contains(e.target))options.open=false;wake()};
+    screen.onfocusin=e=>{if(!options.contains(e.target))options.open=false;wake()};
     screen.addEventListener('playing',wake,true);
     screen.addEventListener('pause',wake,true);
     function appearance(){
-      stage.classList.toggle('gig-audio',only);get('[data-audio]').textContent=only?'Show video':'Audio only';
+      stage.classList.toggle('gig-audio',only);
       get('[data-mark]').hidden=extra;get('[data-lyrics]').hidden=extra;
     }
     screen.onclick=e=>{
       e.stopPropagation();const d=e.target.closest('button')?.dataset;if(!d)return;
       if('close' in d)screen.close();
-      if('audio' in d){only=!only;openAt(active,media.currentTime);appearance()}
       if('mark' in d){
         const x=queueMode?find(playlist[active].concert):first,t=media.currentTime,marks=st.data.marks;
         const label=rowsFor(x).filter(r=>r.start<=t).at(-1)?.name||x.Name;
@@ -596,7 +609,10 @@ const SagaLive=(()=>{
       if('prev' in d)go(Math.max(0,(queueMode?active:idx)-1),-1);
       if('gigStep' in d)go(+d.gigStep);
     };
-    screen.onkeydown=e=>{wake();e.stopPropagation()};
+    screen.onkeydown=e=>{
+      if(e.key==='Escape'&&options.open){e.preventDefault();options.open=false;get('.gig-options summary').focus()}
+      wake();e.stopPropagation();
+    };
     const other=e=>{if(e.target===audio||e.target===musicVideo)screen.close()};
     document.addEventListener('playing',other,true);
     screen.onclose=()=>{
@@ -619,7 +635,7 @@ const SagaLive=(()=>{
     if(d.gig){dialog.close();setPlayerExpanded(false);route=d.gig;view='concerts';$('#search').value='';render();$('.shell').scrollTop=0;return}
     if(d.livePart){
       const r=resolve({concert:d.livePart,start:+d.from});
-      if(r)play(find(r.concert),0,'watch',[r]);return;
+      if(r)play(find(r.concert),0,[r]);return;
     }
     const lists=[data.queue,data.favorites,...data.lists.map(l=>l.refs)];
     if('liveList' in d){
@@ -630,7 +646,7 @@ const SagaLive=(()=>{
         while(rows[j]?.type==='Audience')r.end=rows[j++].end;
         return r;
       });
-      if(list.length)play(find(list[0].concert),0,'watch',list,false,design?.transition);return;
+      if(list.length)play(find(list[0].concert),0,list,false,design?.transition);return;
     }
     if('unqueue' in d){
       const i=+d.unqueue,refs=lists[i].filter((_,j)=>j!==+d.slot);
@@ -661,7 +677,7 @@ const SagaLive=(()=>{
     if('dropMark' in d){
       if(save({marks:{...data.marks,[x.Id]:data.marks[x.Id].filter((_,i)=>i!==+d.dropMark)}}))draw();return;
     }
-    if('concertPlay' in d)play(x,d.concertPlay==='restart'?0:sec(x),d.concertPlay);
+    if('concertPlay' in d)return play(x,d.concertPlay==='restart'?0:sec(x));
     if('jumpGig' in d)play(x,rows[d.jumpGig].start);
     if('liveStudio' in d)studio(x);
     if('gigLink' in d)linkSong(x,rows,+d.gigLink);
