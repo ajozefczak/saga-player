@@ -81,8 +81,16 @@ function syncNowPanelNext(){
 }
 function renderNowPanelVideo(){
  if(!nowPanel.open||!nowPanelCurrent()||!$('#npVideoLink'))return;
- const link=typeof linkedVideo==='function'?linkedVideo():null;
- $('#npVideoLink').innerHTML=link?`<button id="npWatchVideo" class="np-video"><span class="np-video-preview" aria-hidden="true">${typeof videoThumbnailHtml==='function'?videoThumbnailHtml(link):''}<span>▷</span></span><b>${esc(link.name||current.Name)}</b><small>${link.kind==='local'?'Linked local video':'Linked Jellyfin video'}</small></button><button class="np-text-button" id="npChooseVideo">Change linked video</button>`:'<p class="np-muted">Link a Jellyfin or local music video to this song.</p><button class="chip" id="npChooseVideo">Choose video</button>';
+ const choices=typeof videoChoices==='function'?videoChoices():[],link=choices[0];
+ $('#npVideoLink').innerHTML=link?`<button id="npWatchVideo" class="np-video"><span class="np-video-preview" aria-hidden="true">${typeof videoThumbnailHtml==='function'?videoThumbnailHtml(link):''}<span>▷</span></span><b>${esc(link.name||current.Name)}</b><small>${link.segment?'Concert performance':link.kind==='local'?'Linked local video':'Linked Jellyfin video'}</small></button><button class="np-text-button" id="npChooseVideo">Link another video</button>`:'<p class="np-muted">Link a Jellyfin or local music video to this song.</p><button class="chip" id="npChooseVideo">Choose video</button>';
+ if(choices.length>1){
+  const picker=document.createElement('select');
+  picker.id='npVideoChoices';picker.setAttribute('aria-label','Watch video');
+  picker.add(new Option('Watch video · '+choices.length+' versions',''));
+  choices.forEach((v,i)=>picker.add(new Option((i?'':'★ ')+v.name+(v.segment?' · '+LiveModel.clock(v.segment.start):''),String(i))));
+  picker.onchange=()=>{if(picker.value!==''){const choice=choices[+picker.value];picker.value='';showMusicVideo(choice)}};
+  $('#npWatchVideo').after(picker);
+ }
 }
 $('#nowPanelToggle').onclick=()=>setNowPanelOpen(!nowPanel.open);
 $('#nowPanelClose').onclick=()=>setNowPanelOpen(false);

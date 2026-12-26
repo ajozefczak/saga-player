@@ -19,7 +19,7 @@ const Saga26=(()=>{
   }
   const versions=s=>indexOfSongs().group(s);
   function badge(s){
-    const count=versions(s).length+SagaLive.linked(s).length;
+    const count=versions(s).length+videoChoices(s).length;
     return count>1?`<button class="versions-count" data-versions="${esc(s.Id)}" title="Other versions" aria-label="${count} versions">⇄ ${count}</button>`:'';
   }
   function panel(s){
@@ -41,29 +41,38 @@ const Saga26=(()=>{
     if(!s||needConnection())return;
     const idx=indexOfSongs(),group=idx.group(s),ids=new Set(group.map(x=>x.Id)),data=idx.settings;
     const itemLine=x=>`${art(x)}<span><b>${esc(x.Name)}</b><small>${esc([C.artist(x),x.Album,x.ProductionYear,C.version(x)].filter(Boolean).join(' · '))}</small></span>`;
-    const takes=SagaLive.linked(s);
+    const takes=SagaLive.linked(s),choices=videoChoices(s);
     modal(`<div class="relations"><h2>Song Relationships</h2><p>${esc(s.Name)} · ${group.length} recordings</p>
       ${group.map(x=>`<div class="version-row"><button class="variant" data-compare="${esc(x.Id)}">${itemLine(x)}</button>
         <button data-prefer="${esc(x.Id)}" title="Preferred in Your Sagas" aria-label="Prefer ${esc(x.Name)}" aria-pressed="${idx.pick(x)===x.Id}">${idx.pick(x)===x.Id?'★':'☆'}</button>
         ${group.length>1?`<button data-separate="${esc(x.Id)}">Separate</button>`:''}</div>`).join('')}
       ${takes.length?'<button class="chip" data-live-explorer="'+esc(s.Id)+'">Live Performance Explorer</button>':''}
-      ${takes.map((r,i)=>`<div class="version-row">${SagaLive.partButton(r)}<button data-remove-part="${i}">Unlink</button></div>`).join('')}
+      ${choices.length?'<h3>Videos & live performances</h3><p>★ opens by default. Choose a different star to change it.</p>':''}
+      ${choices.map((v,i)=>`<div class="version-row">
+        ${v.take?SagaLive.partButton(v.take):`<button class="variant" data-watch-choice="${i}"><span>▷ ${esc(v.name)}<small>${v.kind==='local'?'Local video · this session':v.segment?'Concert part':'Music video'}</small></span></button>`}
+        <button data-default-choice="${i}" title="Set default video" aria-label="Default video: ${esc(v.name)}" aria-pressed="${i===0}">${i?'☆':'★'}</button>
+        <button data-remove-choice="${i}">Unlink</button></div>`).join('')}
       <p>Click a recording to play or compare at the same relative position. ★ selects the version for Your Sagas.</p>
       <label>Search songs, videos and concert parts<input type="search" id="versionQuery" value="${esc(s.Name)}" placeholder="Title, artist, album or concert"></label>
       <div id="versionResults" class="media-matches" aria-live="polite"></div><p class="media-empty">No matches. Try another title or artist.</p></div>`);
     const host=$('.relations');
-    host.querySelectorAll('[data-remove-part]').forEach(b=>b.onclick=()=>{
-      if(idx.session===auth&&SagaLive.linkPart(takes[+b.dataset.removePart],null)){render();renderNowPanel();manage(s)}
-    });
-    bindMediaSearch($('#versionQuery'),$('#versionResults'),s,v=>{
+    function updateVideo(v,action){
       if(idx.session!==auth)return;
-      const old=linkedVideo(s);
-      if(old&&(old.id!==v.id||old.segment)&&!confirm('Replace the linked video for '+s.Name+'?'))return;
       try{
-        if(old?.id!==v.id||old.segment)saveVideoLink(s,{...v,offset:0},idx.session);
-        toast('Linked video: '+v.name);
+        saveVideoLink(s,v,idx.session,action);
+        render();renderNowPanel();manage(s);
       }catch(e){toast(e.message)}
-    },{recordings:query=>{
+    }
+    host.querySelectorAll('[data-default-choice]').forEach(b=>b.onclick=()=>updateVideo(choices[+b.dataset.defaultChoice],'prefer'));
+    host.querySelectorAll('[data-remove-choice]').forEach(b=>b.onclick=()=>updateVideo(choices[+b.dataset.removeChoice],'remove'));
+    host.querySelectorAll('[data-watch-choice]').forEach(b=>b.onclick=async()=>{
+      if(idx.session!==auth)return;
+      dialog.close();
+      if(current?.Id!==s.Id)await start([s]);
+      if(idx.session===auth&&current?.Id===s.Id)showMusicVideo(choices[+b.dataset.watchChoice]);
+    });
+    bindMediaSearch($('#versionQuery'),$('#versionResults'),s,v=>updateVideo(v,'add'),{recordings:query=>{
+
       const words=C.norm(query).split(' ');
       return songs.filter(x=>{
         if(ids.has(x.Id))return false;
@@ -148,12 +157,9 @@ const Saga26=(()=>{
         });
     }
     const items=new Map(collection.items.map(v=>[v.Id,{...v,video:{kind:'jellyfin',id:v.Id}}]));
-    let linked={};
-    try{linked=JSON.parse(localStorage.getItem(videoStorageKey())||'{}')||{}}catch{}
-    const prefix=videoStorageKey()+':';
     for(const song of songs){
-      const video=localVideos.get(prefix+song.Id)||linked[song.Id];
-      if(!video||video.segment||SagaLive.find(video.id))continue;
+      const video=videoChoices(song).find(v=>!v.segment&&!SagaLive.find(v.id));
+      if(!video)continue;
       const id=video.id||'local:'+song.Id,existing=items.get(id);
       items.set(id,{...song,ImageTags:null,...existing,Id:id,Name:existing?.Name||video.name||song.Name,video,song});
     }

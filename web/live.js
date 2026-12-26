@@ -42,6 +42,7 @@ const SagaLive=(()=>{
         if(['home','artist','shelf','search','journal','queue'].includes(view)&&!dialog.open)render();
         if(view==='concerts'&&!$('#search').value.trim())draw();
         if(current&&typeof renderNowPanel==='function')renderNowPanel();
+        if(typeof videoOpen!=='undefined'&&videoOpen)refreshVideoChoices();
       });
     return st.pending;
   }
@@ -836,17 +837,21 @@ const SagaLive=(()=>{
         for(const {item,r} of hits.slice(count,count+30)){
           const b=document.createElement('button');
           b.type='button';b.className='variant';
-          const old=!onPick&&r.song;
-          b.disabled=!!old&&old===song.Id;
+          const old=r.song&&r.song!==song.Id?r.song:null;
+          b.disabled=!onPick&&r.song===song.Id;
           const action=b.disabled?'Linked':old?'Replace link':'＋ Link';
           b.innerHTML=`${art(item)}<span><b>${esc(r.name)}</b><small>${esc(item.Name)} · ${M.clock(r.start)}${r.bookmark?' · Bookmark':''}</small></span>${action}`;
           b.onclick=()=>{
             if(st!==context()||!out.isConnected)return;
-            if(onPick)return onPick({...link(item),name:r.name+' · '+item.Name,segment:{start:r.start,end:r.end}});
             if(old&&b.dataset.confirm!=='yes'){
               b.dataset.confirm='yes';b.textContent='Replace the existing link for '+r.name+'? Click to confirm';return;
             }
-            if(linkPart(r,song.Id)){render();renderNowPanel();Saga26.manage(song)}
+            const previous=onPick?null:linkedVideo(song);
+            if(r.song!==song.Id&&!linkPart(r,song.Id))return;
+            if(onPick)return onPick(performanceVideo({...r,song:song.Id}));
+            try{saveVideoLink(song,previous||performanceVideo({...r,song:song.Id}),st.session)}
+            catch(e){toast(e.message)}
+            render();renderNowPanel();Saga26.manage(song);
           };
           out.append(b);count++;
         }
@@ -874,6 +879,7 @@ const SagaLive=(()=>{
     return st.links.get(s.Id)||[];
   }
   return {draw,load,refresh,find,search,tv,journal,linked,partButton,pickPart,linkPart,localLists,
+    partAt:(id,start)=>searchableParts(find(id)).find(r=>r.start===start),
     get route(){return route},set route(value){route=value||''},
     pins:()=>rail(context().data.pins.map(find).filter(Boolean),'Pinned concerts'),
     home:()=>continuing().length?'<div class="san-rail">'+continuing().slice(0,8).map(cardLive).join('')+'</div>':'',

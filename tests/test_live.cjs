@@ -115,3 +115,30 @@ test('unified search keeps local matches when video results are empty or out of 
  assert.equal(host.children[1].children[1].innerHTML,'');
  assert.equal(host.children[2].children[1].textContent,'Concert second');
 });
+
+test('shared video choices preserve legacy defaults, per-take timing and account boundaries',async()=>{
+ const auth={server:'host',user:'one'},song={Id:'track'},store=new Map();
+ const key='saga-videos-v1:host:one';
+ store.set(key,JSON.stringify({track:{kind:'jellyfin',id:'official',name:'Official',offset:3}}));
+ store.set('saga-live-v1:'+JSON.stringify(['host','one']),JSON.stringify({library:'concerts'}));
+ const ctx=vm.createContext({document:{addEventListener(){}},listenToSongAudio(){},$:()=>({addEventListener(){}}),
+  auth,view:'albums',dialog:{},current:null,localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
+  allItems:async()=>[{Id:'show',Name:'Tour',RunTimeTicks:120e7,Chapters:[{Name:'Song',StartPositionTicks:0},{Name:'Encore',StartPositionTicks:60e7}]}]});
+ const live=vm.runInContext(src('catalog')+src('live-model')+src('live')+src('video')+';SagaLive',ctx);
+ await live.load();
+ const choices=()=>ctx.videoChoices(song);
+ assert.equal(choices()[0].offset,3);
+ for(const t of [0,60])assert.ok(live.linkPart(live.partAt('show',t),song.Id));
+ assert.equal(choices().length,3);assert.equal(choices()[0].id,'official');
+ ctx.saveVideoLink(song,choices()[2],auth);
+ assert.equal(choices()[0].segment.start,60);
+ ctx.saveVideoLink(song,{...choices()[1],offset:-2},auth,'timing');
+ ctx.saveVideoLink(song,{kind:'jellyfin',id:'official'},auth,'add');
+ vm.runInContext('videoLibrary=null',ctx);
+ assert.equal(choices().length,3);assert.equal(choices()[0].segment.start,60);
+ assert.equal(choices()[1].offset,-2);
+ ctx.saveVideoLink(song,choices()[0],auth,'remove');
+ assert.equal(live.linked(song).length,1);assert.equal(choices()[0].id,'official');
+ ctx.auth={...auth,user:'two'};assert.equal(choices().length,0);
+ ctx.auth=auth;await live.load();assert.equal(choices().length,2);
+});

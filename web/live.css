@@ -139,3 +139,9 @@ dialog:has(.gig-editor){width:min(90vw,850px);max-height:94vh;overflow:auto}
 .media-matches section>h3{margin:0;color:var(--green);font-size:12px;font-weight:700;padding:10px 0 6px}
 .media-matches :is(.part-results,.video-results){max-height:none;overflow:visible;margin:0}
 .media-matches .song-matches button{width:100%}
+
+#videoTakes{flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px}
+#videoDefault,.relations [data-default-choice]{color:var(--green);font-size:18px}
+#videoDefault:disabled{opacity:1;cursor:default}
+#videoTakes[hidden],#videoDefault[hidden],#videoTitle[hidden]{display:none}
+#npVideoChoices{display:block;width:100%;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font-size:12px}
