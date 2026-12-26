@@ -126,3 +126,9 @@ dialog:has(.gig-editor){width:min(90vw,850px);max-height:94vh;overflow:auto}
 #gigMatches:not(:empty){display:grid;gap:4px;margin:10px 0}
 #gigMatches button{background:var(--panel);color:var(--text);text-align:left;padding:10px;border-radius:6px;overflow-wrap:anywhere}
 #gigMatches button:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px var(--green)}
+
+.part-results{max-height:240px;overflow:auto}
+.part-results .variant{width:100%;text-align:left;gap:10px;font-size:12px}
+.part-results .variant span{flex:1;min-width:0}
+.part-results .variant small{display:block;color:var(--muted)}
+.part-results .variant:disabled{opacity:.6}

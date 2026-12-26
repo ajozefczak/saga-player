@@ -37,24 +37,30 @@ async function playMusicVideo(){
  try{await musicVideo.play();if(serial!==videoSerial)return;if(videoControlsActive()&&!videoReported){videoReported=true;reportMusicVideo('')}}catch(e){if(serial!==videoSerial||e.name==='AbortError')return;videoBlocked=true;videoStatus(e.name==='NotAllowedError'?'Press Resume video to allow playback.':'The video could not play. Choose a browser-compatible MP4 or WebM.');$('#videoResume').hidden=false}
  finally{if(serial===videoSerial)videoPlayPending=false}
 }
+function videoBounds(){
+ const start=videoLink?.segment?.start??0;
+ const end=Math.min(videoLink?.segment?.end??Infinity,Number.isFinite(musicVideo.duration)?musicVideo.duration:Infinity);
+ return {start,end};
+}
 function syncMusicVideo(force=false){
  if(!videoOpen||videoMode!=='song'||musicVideo.readyState<1||auth!==videoSession||current?.Id!==videoSong?.Id)return;
- const target=(audio.currentTime||0)+(videoLink?.offset||0),duration=musicVideo.duration;
- if(target<0){musicVideo.pause();if(musicVideo.currentTime!==0)musicVideo.currentTime=0;videoStatus('Video starts when the song reaches '+time(-(videoLink?.offset||0))+'.');return}
- if(Number.isFinite(duration)&&target>=duration){musicVideo.pause();videoStatus('Video has ended. The song continues.');return}
+ const {start,end}=videoBounds(),target=start+(audio.currentTime||0)+(videoLink?.offset||0);
+ if(videoLink.segment&&end<=start){musicVideo.pause();videoStatus('Concert part unavailable. Choose a different part.');return}
+ if(target<start){musicVideo.pause();if(musicVideo.currentTime!==start)musicVideo.currentTime=start;videoStatus('Video starts when the song reaches '+time(-(videoLink?.offset||0))+'.');return}
+ if(target>=end){musicVideo.pause();if(videoLink.segment&&(musicVideo.currentTime>=end||Math.abs(musicVideo.currentTime-end)>.1))musicVideo.currentTime=Math.max(start,end-.05);videoStatus('Video has ended. The song continues.');return}
  if(force||Math.abs(musicVideo.currentTime-target)>.4){try{musicVideo.currentTime=target}catch{}}
  musicVideo.playbackRate=audio.playbackRate||1;
  if(audio.paused||audio.ended){musicVideo.pause()}else if(musicVideo.paused&&!musicVideo.ended)playMusicVideo();
 }
 function restoreSongFromVideo(resume){
- const position=Math.max(0,(musicVideo.currentTime||0)-(videoLink?.offset||0));
+ const position=Math.max(0,(musicVideo.currentTime||0)-videoBounds().start-(videoLink?.offset||0));
  try{audio.currentTime=Number.isFinite(audio.duration)?Math.min(position,Math.max(0,audio.duration-.05)):position}catch{}
  if(resume)playSource(playbackAttempt);else audio.pause();
 }
 async function switchVideoAudio(){
  if(!videoOpen||musicVideo.readyState<1||$('#videoAudioSwitch').disabled)return;const serial=videoSerial,transition=++videoSwitch,own=videoControlsActive(),playing=!(own?musicVideo:audio).paused;
  $('#videoAudioSwitch').disabled=true;
- if(!own){sampleJournal('pause');flushJournal();await report('Stopped');if(serial!==videoSerial||transition!==videoSwitch)return;if(auth!==videoSession||current?.Id!==videoSong?.Id){closeMusicVideo(false);return;}videoMode='video';audio.pause();musicVideo.muted=false;updateVideoMode();videoReported=false;if(playing)playMusicVideo();else musicVideo.pause();videoStatus('Using the video’s own soundtrack. The song is paused.')}
+ if(!own){sampleJournal('pause');flushJournal();await report('Stopped');if(serial!==videoSerial||transition!==videoSwitch)return;if(auth!==videoSession||current?.Id!==videoSong?.Id){closeMusicVideo(false);return;}videoMode='video';audio.pause();if(videoLink.segment&&musicVideo.currentTime>=videoBounds().end-.06)musicVideo.currentTime=videoBounds().start;musicVideo.muted=false;updateVideoMode();videoReported=false;if(playing)playMusicVideo();else musicVideo.pause();videoStatus('Using the video’s own soundtrack. The song is paused.')}
  else{await reportMusicVideo('Stopped');if(serial!==videoSerial||transition!==videoSwitch)return;if(auth!==videoSession||current?.Id!==videoSong?.Id){closeMusicVideo(false);return;}musicVideo.pause();videoMode='song';videoReported=false;updateVideoMode();restoreSongFromVideo(playing);sampleJournal('seek');report('');syncMusicVideo(true);videoStatus('Song audio with synced video. Adjust the offset if the video has an intro.')}
  $('#videoAudioSwitch').disabled=false;updatePlaybackDisplay();
 }
@@ -80,9 +86,17 @@ function showMusicVideo(){
 function chooseMusicVideo(onPick,target=current){
  const forCanvas=typeof onPick==='function';
  if(!target||needConnection()){if(!target)toast('Play a song first.');return}const song=target,session=auth,existing=linkedVideo(song,session);
- modal(`<h2>${forCanvas?'Choose Canvas video':'Music video'}</h2><p>${forCanvas?'Select a clip source for':'Link a video to'} <b>${esc(song.Name)}</b>. ${forCanvas?'This does not replace the linked music video.':'Jellyfin links and timing are remembered in this browser for this account.'}</p><form id="videoSearchForm"><label for="videoSearch">Search Jellyfin videos</label><div class="video-search-row"><input id="videoSearch" value="${esc(song.Name)}" maxlength="150"><button class="chip">Search</button></div></form><div id="videoResults" class="video-results" role="status"></div><label for="localVideoFile">Or choose a video file</label><input id="localVideoFile" type="file" accept="video/*,.mp4,.webm,.m4v,.ogv"><p>Local files stay on this device and must be selected again after reloading. Use a browser-compatible MP4 or WebM.</p><p id="videoPickerStatus" role="status"></p>${existing&&!forCanvas?'<button class="chip" id="unlinkVideo">Unlink current video</button>':''}`);
+ modal(`<h2>${forCanvas?'Choose Canvas video':'Music video'}</h2><p>${forCanvas?'Select a clip source for':'Link a video to'} <b>${esc(song.Name)}</b>. ${forCanvas?'This does not replace the linked music video.':'Jellyfin links and timing are remembered in this browser for this account.'}</p>${forCanvas?'':'<details id="videoParts"><summary class="chip">Link concert part</summary>'+SagaLive.partSearch()+'</details>'}<form id="videoSearchForm"><label for="videoSearch">Search Jellyfin videos</label><div class="video-search-row"><input id="videoSearch" value="${esc(song.Name)}" maxlength="150"><button class="chip">Search</button></div></form><div id="videoResults" class="video-results" role="status"></div><label for="localVideoFile">Or choose a video file</label><input id="localVideoFile" type="file" accept="video/*,.mp4,.webm,.m4v,.ogv"><p>Local files stay on this device and must be selected again after reloading. Use a browser-compatible MP4 or WebM.</p><p id="videoPickerStatus" role="status"></p>${existing&&!forCanvas?'<button class="chip" id="unlinkVideo">Unlink current video</button>':''}`);
  const results=$('#videoResults'),status=$('#videoPickerStatus');let request=0;
  const link=choice=>{if(forCanvas){if(auth!==session||target!==song){status.textContent="Track changed. Reopen Canvas.";return}onPick(choice);return}try{saveVideoLink(song,{...choice,offset:0},session);if(auth!==session||current?.Id!==song.Id){status.textContent='Video linked to '+song.Name+'. Play that song to watch it.';return}dialog.close();showMusicVideo()}catch(e){status.textContent='Could not save this link: '+e.message}};
+ if(!forCanvas){
+  const parts=$('#videoParts');
+  parts.ontoggle=()=>{
+   if(!parts.open)return;
+   parts.querySelector('input').focus();
+   if(!parts.dataset.ready){parts.dataset.ready='1';SagaLive.pickPart(parts,song,link)}
+  };
+ }
  const search=async()=>{const seq=++request;results.textContent='Searching Jellyfin…';try{const data=await api('/Items',{query:{UserId:session.user,Recursive:true,IncludeItemTypes:'MusicVideo,Video',MediaTypes:'Video',SearchTerm:$('#videoSearch').value.trim(),Limit:50,SortBy:'SortName',Fields:'ImageTags',EnableImageTypes:'Primary,Thumb,Backdrop'}});if(seq!==request||auth!==session||$('#videoResults')!==results)return;await SagaLive.load();if(seq!==request||auth!==session||$('#videoResults')!==results)return;const items=(data.Items||[]).filter(v=>!SagaLive.find(v.Id));results.innerHTML=items.length?items.map((v,i)=>`<button type="button" data-video-result="${i}"><span class="video-result-thumb" aria-hidden="true">${v.ImageTags?.Primary||v.ImageTags?.Thumb?`<img data-video-thumb="${v.ImageTags?.Primary?'Primary':'Thumb'}" data-video-no-frame data-video-id="${esc(v.Id)}" loading="lazy" src="${esc(videoImageUrl(v.Id,v.ImageTags?.Primary?'Primary':'Thumb',session))}" alt="">`:''}<span>▷</span></span><span class="video-result-text"><b>${esc(v.Name)}</b><small>${esc(v.Artists?.join(', ')||v.Type||'Video')}${v.RunTimeTicks?' · '+time(v.RunTimeTicks/1e7):''}</small></span></button>`).join('')+(data.TotalRecordCount>50?'<p>Showing 50 matches. Refine your search.</p>':''):'<p>No matching videos. Try another title, or choose a local file.</p>';results.onclick=e=>{const button=e.target.closest('[data-video-result]');if(!button)return;const v=items[Number(button.dataset.videoResult)];if(v)link({kind:'jellyfin',id:v.Id,name:v.Name})}}catch{if(seq===request&&$('#videoResults')===results)results.textContent='Could not search videos. Check your connection and library permissions, then retry.'}};
  $('#videoSearchForm').onsubmit=e=>{e.preventDefault();if(auth!==session){status.textContent='Connection changed. Reopen the picker.';return}search()};
  $('#localVideoFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(!file.size||(!file.type.startsWith('video/')&&!/\.(mp4|m4v|webm|ogv|mkv)$/i.test(file.name))){status.textContent='Choose a nonempty video file.';return}link({kind:'local',file,name:file.name})};
@@ -95,6 +109,23 @@ $('#videoOffset').onchange=e=>{if(!videoOpen)return;videoLink.offset=validVideoO
 for(const name of ['play','pause','seeked','ratechange','timeupdate'])listenToSongAudio(name,()=>syncMusicVideo(name==='seeked'));
 musicVideo.addEventListener('playing',()=>{if(videoMode==='song')syncMusicVideo();else if(videoOpen){$('#play').textContent='Ⅱ';reportMusicVideo('Progress')}});
 musicVideo.addEventListener('pause',()=>{if(videoControlsActive()){$('#play').textContent='▶';reportMusicVideo('Progress')}});
-musicVideo.addEventListener('timeupdate',()=>{if(videoOpen&&(auth!==videoSession||current?.Id!==videoSong?.Id)){closeMusicVideo(false);return}if(videoControlsActive())updatePlaybackDisplay()});
+function checkPartBounds(){
+ if(!videoOpen||!videoLink?.segment||musicVideo.readyState<1)return;
+ const {start,end}=videoBounds();
+ if(end<=start){musicVideo.pause();videoStatus('Concert part unavailable. Choose a different part.');return}
+ if(musicVideo.currentTime<start){musicVideo.currentTime=start;return}
+ if(musicVideo.currentTime<end||musicVideo.ended)return;
+ musicVideo.pause();
+ if(videoControlsActive()){
+  musicVideo.currentTime=start;
+  if(repeat)playMusicVideo();
+  else{reportMusicVideo('Stopped');next()}
+ }else{
+  musicVideo.currentTime=Math.max(start,end-.05);
+  videoStatus('Concert part ended. The song continues.');
+ }
+}
+musicVideo.addEventListener('seeking',checkPartBounds);
+musicVideo.addEventListener('timeupdate',()=>{if(videoOpen&&(auth!==videoSession||current?.Id!==videoSong?.Id)){closeMusicVideo(false);return}checkPartBounds();if(videoControlsActive())updatePlaybackDisplay()});
 musicVideo.addEventListener('dblclick',()=>{if(videoOpen&&typeof togglePlayerFullscreen==='function')togglePlayerFullscreen()});
 musicVideo.addEventListener('ended',()=>{if(videoControlsActive()){reportMusicVideo('Stopped');next()}else if(videoOpen)videoStatus('Video has ended. The song continues.')});

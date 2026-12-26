@@ -61,3 +61,33 @@ test('offline locations match Polish spelling, reuse pins and exclude private no
  assert.equal(M.locations('Lodz',[])[0].center,true);
  assert.equal(M.locations('dluga 12',[]).length,0);
 });
+
+test('pick concert chapters or bookmark intervals by label without changing other parts',async()=>{
+ const data={library:'shows',marks:{a:[{label:'Guitar solo',t:52}],b:[{label:'Opening',t:5},{label:'Encore',t:100}]}};
+ const ctx=vm.createContext({document:{addEventListener(){}},auth:{server:'host',user:'one'},localStorage:{getItem:()=>JSON.stringify(data),setItem:(_,s)=>Object.assign(data,JSON.parse(s))},view:'albums',dialog:{},current:null,
+ allItems:async()=>[{Id:'a',Name:'Show',RunTimeTicks:120e7,Chapters:[{Name:'Intro',StartPositionTicks:0},{Name:'Song',StartPositionTicks:20e7}]},{Id:'b',Name:'Live',RunTimeTicks:110e7}]});
+ const live=vm.runInContext(src('catalog')+src('live-model')+src('live').replace('return {draw,load','return {searchableParts,draw,load')+';SagaLive',ctx);
+ await live.load();
+ const chapter=live.searchableParts(live.find('a'))[1],mark=live.searchableParts(live.find('b'))[0];
+ assert.equal(chapter.aliases[0],'Guitar solo');assert.equal(chapter.start,20);
+ assert.equal(mark.end,100);
+ assert.ok(live.linkPart(chapter,'song'));assert.ok(live.linkPart(mark,'song'));
+ assert.equal(live.linked({Id:'song'}).length,2);
+ assert.equal(data.edits.a[0].name,'Intro');assert.equal(data.marks.b[1].song,undefined);
+ assert.ok(live.linkPart(live.linked({Id:'song'})[0],null));
+ assert.equal(live.linked({Id:'song'}).length,1);
+});
+
+test('linked concert video keeps absolute start separate from the sync offset and stops at the part boundary',()=>{
+ const video={duration:7200,currentTime:0,readyState:2,paused:false,pause(){this.paused=true},addEventListener(){}};
+ const audio={duration:220,currentTime:15,paused:false,pause(){}};
+ const ctx=vm.createContext({document:{addEventListener(){}},listenToSongAudio(){},$:id=>id==='#musicVideo'?video:{},audio,auth:{},current:{Id:'s'},repeat:false,next(){ctx.advanced=true}});
+ vm.runInContext(src('video')+`;videoOpen=true;videoSession=auth;videoSong=current;videoLink={segment:{start:4100,end:4300},offset:2};syncMusicVideo(true)`,ctx);
+ assert.equal(video.currentTime,4117);
+ video.currentTime=4125;ctx.restoreSongFromVideo(false);
+ assert.equal(audio.currentTime,23);
+ audio.currentTime=201;ctx.syncMusicVideo(true);
+ assert.ok(video.paused&&video.currentTime<4300);
+ video.currentTime=4300;vm.runInContext("videoMode='video';checkPartBounds()",ctx);
+ assert.equal(video.currentTime,4100);assert.ok(ctx.advanced);
+});

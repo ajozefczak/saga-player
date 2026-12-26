@@ -14,7 +14,7 @@ const SagaLive=(()=>{
   }
   function save(changes){
     const st=context(),next={...st.data,...changes};
-    try{localStorage.setItem(st.key,JSON.stringify(next));st.data=next;if(changes.edits)st.links=null;return true}
+    try{localStorage.setItem(st.key,JSON.stringify(next));st.data=next;if(changes.edits||changes.marks)st.links=null;return true}
     catch{toast('Unable to save Saga Live on this device.');return false}
   }
   const find=id=>context().byId.get(id);
@@ -285,7 +285,7 @@ const SagaLive=(()=>{
   function explorer(sample){
     const st=context(),source=find(sample.concert),song=songs.find(s=>s.Id===sample.song);
     if(!source)return;
-    const matches=st.items.flatMap(x=>rowsFor(x).filter(r=>r.song&&sample.song?r.song===sample.song:
+    const matches=st.items.flatMap(x=>searchableParts(x).filter(r=>r.song&&sample.song?r.song===sample.song:
       C.norm(artistOf(x))===C.norm(artistOf(source))&&C.norm(r.name)===C.norm(sample.name)));
     modal(`<h2>Live Performance Explorer</h2><p>${esc(sample.name)}</p>${song?'<button class="chip" id="studioTake">▶ Studio · '+esc(song.Album||song.Name)+'</button>':''}
       ${matches.map((r,i)=>`<div class="version-row">${partButton(r)}<small>${esc(venue(find(r.concert)))} · ${r.end?time(r.end-r.start):''}</small><button data-like-take="${i}">${st.data.favorites.some(f=>same(f,r))?'♥':'♡'}</button></div>`).join('')}`);
@@ -389,7 +389,7 @@ const SagaLive=(()=>{
       host.onclick=e=>{const x=extras[e.target.dataset.extra];if(x)play(x,0,[],true)};
     }).catch(()=>{});
   }
-  function persist(item,rows){
+  function persist(item,rows,redraw=true){
     const d=context().data;
     const edits={...d.edits,[item.Id]:rows.map(({end,concert,origin,stamp,...rest})=>rest)};
     const changes={edits};
@@ -405,7 +405,9 @@ const SagaLive=(()=>{
       changes.favorites=remap(d.favorites);
       changes.lists=d.lists.map(l=>({...l,refs:remap(l.refs)}));
     }
-    if(save(changes)){dialog.close();render();if(current)renderNowPanel()}
+    if(!save(changes))return false;
+    if(redraw){dialog.close();render();if(current)renderNowPanel()}
+    return true;
   }
   function linkSong(item,rows,i){
     const r=rows[i];
@@ -701,7 +703,7 @@ const SagaLive=(()=>{
     if('liveConfig' in d)return configure();
     if(d.gig){dialog.close();setPlayerExpanded(false);route=d.gig;view='concerts';$('#search').value='';render();$('.shell').scrollTop=0;return}
     if(d.livePart){
-      const r=resolve({concert:d.livePart,start:+d.from});
+      const item=find(d.livePart),r=item&&searchableParts(item).find(x=>x.start===+d.from);
       if(r)play(find(r.concert),0,[r]);return;
     }
     const lists=[data.queue,data.favorites,...data.lists.map(l=>l.refs)];
@@ -783,13 +785,91 @@ const SagaLive=(()=>{
       Id:x.Id+':'+r.start,Genres:x.Genres||[],Name:r.name,Artists:[artistOf(x)],Album:x.Name+' · Live',ProductionYear:x.ProductionYear,video:link(x),segment:r
     })):[]);
   }
+  // A bookmark inside a part points to the whole performance. In unchaptered
+  // recordings the next bookmark (or the recording end) is its boundary.
+  function searchableParts(item){
+    const rows=rowsFor(item),marks=(context().data.marks[item.Id]||[]).slice().sort((a,b)=>a.t-b.t);
+    const parts=rows.slice();
+    for(const mark of marks){
+      if(!Number.isFinite(mark.t)||mark.t<0||M.duration(item)&&mark.t>=M.duration(item))continue;
+      const row=rows[M.at(rows,mark.t)];
+      if(row){(row.aliases??=[]).push(mark.label);continue}
+      if(parts.some(r=>r.start===mark.t))continue;
+      const end=Math.min(rows[0]?.start??Infinity,marks.find(m=>m.t>mark.t)?.t??Infinity,M.duration(item)||Infinity);
+      parts.push({concert:item.Id,name:mark.label||item.Name,start:mark.t,end:Number.isFinite(end)?end:null,
+        type:'Song',bookmark:true,song:mark.song});
+    }
+    return parts.sort((a,b)=>a.start-b.start);
+  }
+  function linkPart(r,songId){
+    const item=find(r.concert);
+    if(!item)return false;
+    const d=context().data;
+    if(r.bookmark){
+      const marks=d.marks[item.Id].slice(),i=marks.findIndex(m=>m.t===r.start);
+      if(i<0||marks[i].song!==r.song)return false;
+      marks[i]={...marks[i],song:songId};
+      return save({marks:{...d.marks,[item.Id]:marks}});
+    }
+    const rows=rowsFor(item),row=rows.find(x=>same(x,r));
+    if(!row||row.song!==r.song)return false;
+    row.song=songId;delete row.offset;
+    return persist(item,rows,false);
+  }
+  async function pickPart(root,song,onPick){
+    const st=context(),input=root.querySelector('input'),out=root.querySelector('.part-results');
+    out.textContent='Loading concerts…';
+    await load();
+    if(st!==context()||!root.isConnected)return;
+    if(!st.data.library){out.textContent='Choose a concert library in Settings → Jellyfin.';return}
+    if(st.error){out.textContent=st.error;return}
+    const choices=st.items.flatMap(item=>searchableParts(item).map(r=>({
+      item,r,key:C.norm([r.name,item.Name,artistOf(item),M.clock(r.start),...(r.aliases||[])].join(' '))
+    })));
+    function search(){
+      const words=C.norm(input.value).split(' ');
+      const hits=choices.filter(c=>words.every(w=>c.key.includes(w)));
+      let count=0;
+      out.replaceChildren();
+      function more(){
+        out.querySelector('.more-parts')?.remove();
+        for(const {item,r} of hits.slice(count,count+30)){
+          const b=document.createElement('button');
+          b.type='button';b.className='variant';
+          const old=!onPick&&r.song;
+          b.disabled=!!old&&old===song.Id;
+          const action=b.disabled?'Linked':old?'Replace link':'＋ Link';
+          b.innerHTML=`${art(item)}<span><b>${esc(r.name)}</b><small>${esc(item.Name)} · ${M.clock(r.start)}${r.bookmark?' · Bookmark':''}</small></span>${action}`;
+          b.onclick=()=>{
+            if(st!==context()||!root.isConnected)return;
+            if(onPick)return onPick({...link(item),name:r.name+' · '+item.Name,segment:{start:r.start,end:r.end}});
+            if(old&&b.dataset.confirm!=='yes'){
+              b.dataset.confirm='yes';b.textContent='Replace the existing link for '+r.name+'? Click to confirm';return;
+            }
+            if(linkPart(r,song.Id)){render();renderNowPanel();Saga26.manage(song)}
+          };
+          out.append(b);count++;
+        }
+        if(count<hits.length){
+          const b=document.createElement('button');b.type='button';b.className='chip more-parts';
+          b.textContent='Show more';b.onclick=more;out.append(b);
+        }
+      }
+      more();
+      if(!count)out.textContent=choices.length?'No matching parts. Try a concert or artist name.':'No concert parts. Add a setlist or bookmark first.';
+    }
+    input.oninput=search;search();
+  }
+  function partSearch(){
+    return '<label>Link concert part<input type="search" placeholder="Search parts, concerts or artists"></label><div class="part-results"></div>';
+  }
   function linked(s){
     const st=context();
     if(!st.links){
       st.links=new Map();
-      for(const [id,rows] of Object.entries(st.data.edits)){
-        if(!find(id))continue;
-        for(const r of rows)if(r.song){
+      for(const id of new Set([...Object.keys(st.data.edits),...Object.keys(st.data.marks)])){
+        const item=find(id);if(!item)continue;
+        for(const r of searchableParts(item))if(r.song){
           if(!st.links.has(r.song))st.links.set(r.song,[]);
           st.links.get(r.song).push({...r,concert:id});
         }
@@ -797,7 +877,7 @@ const SagaLive=(()=>{
     }
     return st.links.get(s.Id)||[];
   }
-  return {draw,load,refresh,find,search,tv,journal,linked,partButton,localLists,
+  return {draw,load,refresh,find,search,tv,journal,linked,partButton,partSearch,pickPart,linkPart,localLists,
     get route(){return route},set route(value){route=value||''},
     pins:()=>rail(context().data.pins.map(find).filter(Boolean),'Pinned concerts'),
     home:()=>continuing().length?'<div class="san-rail">'+continuing().slice(0,8).map(cardLive).join('')+'</div>':'',

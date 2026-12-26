@@ -41,16 +41,22 @@ const Saga26=(()=>{
     if(!s||needConnection())return;
     const idx=indexOfSongs(),group=idx.group(s),ids=new Set(group.map(x=>x.Id)),data=idx.settings;
     const itemLine=x=>`${art(x)}<span><b>${esc(x.Name)}</b><small>${esc([C.artist(x),x.Album,x.ProductionYear,C.version(x)].filter(Boolean).join(' · '))}</small></span>`;
+    const takes=SagaLive.linked(s);
     modal(`<div class="relations"><h2>Song Relationships</h2><p>${esc(s.Name)} · ${group.length} recordings</p>
       ${group.map(x=>`<div class="version-row"><button class="variant" data-compare="${esc(x.Id)}">${itemLine(x)}</button>
         <button data-prefer="${esc(x.Id)}" title="Preferred in Your Sagas" aria-label="Prefer ${esc(x.Name)}" aria-pressed="${idx.pick(x)===x.Id}">${idx.pick(x)===x.Id?'★':'☆'}</button>
         ${group.length>1?`<button data-separate="${esc(x.Id)}">Separate</button>`:''}</div>`).join('')}
-      ${SagaLive.linked(s).length?'<button class="chip" data-live-explorer="'+esc(s.Id)+'">Live Performance Explorer</button>':''}
-      ${SagaLive.linked(s).map(SagaLive.partButton).join('')}
+      ${takes.length?'<button class="chip" data-live-explorer="'+esc(s.Id)+'">Live Performance Explorer</button>':''}
+      ${takes.map((r,i)=>`<div class="version-row">${SagaLive.partButton(r)}<button data-remove-part="${i}">Unlink</button></div>`).join('')}
       <p>Click a recording to play or compare at the same relative position. ★ selects the version for Your Sagas.</p>
       <label>Link a recording or cover<input id="versionQuery" placeholder="Search title, artist or album"></label>
-      <div id="versionResults"></div></div>`);
+      <div id="versionResults"></div><div id="relationParts">${SagaLive.partSearch()}</div></div>`);
     const host=$('.relations');
+    const parts=$('#relationParts');
+    parts.querySelector('input').onfocus=()=>{if(!parts.dataset.ready){parts.dataset.ready='1';SagaLive.pickPart(parts,s)}};
+    host.querySelectorAll('[data-remove-part]').forEach(b=>b.onclick=()=>{
+      if(idx.session===auth&&SagaLive.linkPart(takes[+b.dataset.removePart],null)){render();renderNowPanel();manage(s)}
+    });
     $('#versionQuery').oninput=e=>{
       const q=C.norm(e.target.value);
       $('#versionResults').innerHTML=q?songs.filter(x=>!ids.has(x.Id)&&C.norm([x.Name,C.artist(x),x.Album].join(' ')).includes(q)).slice(0,20)
@@ -138,7 +144,7 @@ const Saga26=(()=>{
     const prefix=videoStorageKey()+':';
     for(const song of songs){
       const video=localVideos.get(prefix+song.Id)||linked[song.Id];
-      if(!video||SagaLive.find(video.id))continue;
+      if(!video||video.segment||SagaLive.find(video.id))continue;
       const id=video.id||'local:'+song.Id,existing=items.get(id);
       items.set(id,{...song,ImageTags:null,...existing,Id:id,Name:existing?.Name||video.name||song.Name,video,song});
     }
