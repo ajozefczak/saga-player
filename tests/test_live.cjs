@@ -142,3 +142,29 @@ test('shared video choices preserve legacy defaults, per-take timing and account
  ctx.auth={...auth,user:'two'};assert.equal(choices().length,0);
  ctx.auth=auth;await live.load();assert.equal(choices().length,2);
 });
+
+test('Saga TV separates concert defaults from videos and retains alternate takes and audio fallback',async()=>{
+ const auth={server:'host',user:'one'},store=new Map(),songs=['s','audio'].map(Id=>({Id,Name:Id,Artists:['Band'],RunTimeTicks:180e7}));
+ const library=[{Id:'gig',Name:'Tour',Artists:['Band'],RunTimeTicks:500e7},{Id:'show',Name:'Festival',RunTimeTicks:300e7}];
+ store.set('saga-live-v1:'+JSON.stringify(['host','one']),JSON.stringify({library:'concerts',
+  edits:{show:[{start:0,name:'Intro',type:'Speech'},{start:20,name:'Live',type:'Song',song:'s'}]},
+  marks:{gig:[{label:'Live song',t:100,song:'s'},{label:'Next',t:190}]}}));
+ const ctx=vm.createContext({document:{addEventListener(){}},listenToSongAudio(){},$:()=>({addEventListener(){},value:''}),
+   auth,songs,albums:[],view:'albums',dialog:{},current:null,localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
+   allItems:async q=>q.ParentId?library:[library[0],{Id:'official',Name:'Video',RunTimeTicks:200e7}]});
+ const {live,tv,air}=vm.runInContext(src('catalog')+src('live-model')+src('live')+src('video')+src('air')+
+   src('saga26').replace('return {badge,panel','return {videos,channelPool,badge,panel')+';({live:SagaLive,tv:Saga26,air:Air})',ctx);
+ await live.load();
+ for(const id of ['alternate','official','bonus','official'])ctx.saveVideoLink(songs[0],{kind:'jellyfin',id,name:id},auth);
+ ctx.saveVideoLink(songs[0],ctx.videoChoices(songs[0]).find(v=>v.id==='gig'),auth);
+ tv.videos();await new Promise(setImmediate);
+ const pool=tv.channelPool(tv.videos());
+ assert.deepEqual(Array.from(pool,x=>x.Id).sort(),['alternate','audio','bonus','gig:100','official','show:20']);
+ assert.equal(pool[0].Id,'official');
+ assert.equal(ctx.linkedVideo(songs[0]).id,'gig');
+ assert.equal(pool.find(x=>x.Id==='audio').video,undefined);
+ const onlyLive=pool.filter(x=>air.accepts(x,{audio:0,clips:0,concerts:1}));
+ assert.equal(onlyLive.length,2);
+ const slots=air.day({name:'Concert',items:onlyLive.filter(x=>x.Id==='gig:100')},Date.now());
+ assert.equal(slots[0].end-slots[0].start,90);
+});

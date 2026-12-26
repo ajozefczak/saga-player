@@ -158,17 +158,18 @@ const Saga26=(()=>{
     }
     const items=new Map(collection.items.map(v=>[v.Id,{...v,video:{kind:'jellyfin',id:v.Id}}]));
     for(const song of songs){
-      const video=videoChoices(song).find(v=>!v.segment&&!SagaLive.find(v.id));
-      if(!video)continue;
-      const id=video.id||'local:'+song.Id,existing=items.get(id);
-      items.set(id,{...song,ImageTags:null,...existing,Id:id,Name:existing?.Name||video.name||song.Name,video,song});
+      const clips=videoChoices(song).filter(v=>!v.segment&&!SagaLive.find(v.id));
+      for(const [rank,video] of clips.entries()){
+        const id=video.id||'local:'+song.Id+':'+video.localId,existing=items.get(id);
+        items.set(id,{...song,ImageTags:null,...existing,Id:id,Name:existing?.Name||video.name||song.Name,video,song,rank});
+      }
     }
     return [...items.values()];
   }
   function channelPool(items){
     const albumsById=new Map(albums.map(a=>[a.Id,a])),keys=new Map(),explicit=new Map();
     for(const v of items){
-      if(v.song)explicit.set(v.song.Id,v);
+      if(v.song&&(!explicit.has(v.song.Id)||v.rank===0))explicit.set(v.song.Id,v);
       const k=C.key(v);if(k&&!keys.has(k))keys.set(k,v);
     }
     const used=new Set();

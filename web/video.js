@@ -74,7 +74,11 @@ function saveVideoLink(song,link,session,action='prefer'){
   if(action==='timing'&&link.kind!=='local')entry.offsets[key]=validVideoOffset(link.offset);
   if(action==='prefer'||!first){
    if(link.kind==='local')memory.preferred=key;
-   else{entry.preferred=key;delete memory.preferred}
+   else{
+    entry.preferred=key;delete memory.preferred;
+    // Keep the last preferred full video first for TV when a live take is starred.
+    if(!link.segment)entry.videos.sort((a,b)=>Number(videoId(b)===key)-Number(videoId(a)===key));
+   }
   }else if(!entry.preferred&&first.kind!=='local')entry.preferred=videoId(first);
  }
  const next={...records,[id]:entry};

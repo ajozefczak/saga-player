@@ -157,7 +157,7 @@ Undo/redo in Studio applies to the current draft (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z
 01:04:30 Encore
 ```
 
-Check names, mark spoken intervals as Speech and save. A segment ends at the next marker or the end of the video. TXT export contains times and titles only. Edits do not change Jellyfin files. Saved Song, Encore and Instrumental segments with known ends can appear in Saga TV. Link a song to its studio recording for lyrics and Canvas.
+Check names, mark spoken intervals as Speech and save. A segment ends at the next marker or the end of the video. TXT export contains times and titles only. Edits do not change Jellyfin files. Saved Song, Encore and Instrumental segments and explicitly linked bookmarks with known ends can appear in Saga TV. TV keeps full videos and live parts separate: starring a performance does not replace the song’s regular video in the channel lineup. Link a song to its studio recording for lyrics and Canvas.
 
 Queue individual performances or the musical parts of the whole set. Save a concert queue as a separate playlist. Positions, journal, favorites, setlists and concert playlists are local to this device, server and account.
 

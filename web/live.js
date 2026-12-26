@@ -782,9 +782,16 @@ const SagaLive=(()=>{
       sessions.slice(0,30).map(s=>`<div class="journal-entry"><span>${journalDate(s.date)}</span><button data-gig="${esc(s.id)}">${esc(s.name)}</button><small>${time(s.seconds)}</small></div>`).join(''):'';
   }
   function tv(){
-    return context().items.flatMap(x=>context().data.edits[x.Id]?rowsFor(x).filter(r=>M.musical(r)&&r.end).map(r=>({
-      Id:x.Id+':'+r.start,Genres:x.Genres||[],Name:r.name,Artists:[artistOf(x)],Album:x.Name+' · Live',ProductionYear:x.ProductionYear,video:link(x),segment:r
-    })):[]);
+    const {items,data}=context();
+    return items.flatMap(x=>{
+      const saved=data.edits[x.Id];
+      if(!saved&&!data.marks[x.Id]?.some(m=>m.song))return [];
+      return searchableParts(x).filter(r=>M.musical(r)&&r.end>r.start&&
+        (r.bookmark?r.song:saved)).map(r=>({
+        Id:x.Id+':'+r.start,Genres:x.Genres||[],Name:r.name,Artists:[artistOf(x)],
+        Album:x.Name+' · Live',ProductionYear:x.ProductionYear,video:link(x),segment:r
+      }));
+    });
   }
   // A bookmark inside a part points to the whole performance. In unchaptered
   // recordings the next bookmark (or the recording end) is its boundary.
