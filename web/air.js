@@ -10,6 +10,29 @@ const Air=(()=>{
    const artists=(r.artist||'').split(';').map(C.norm).filter(Boolean);
    return artists.length?artists.some(artist=>C.accepts(x,{...r,artist})):C.accepts(x,r);
  }
+ // Filter first so an excluded source cannot hide an eligible fallback.
+ function select(pool,rules={}){
+   const mode=rules.source||'preferOfficial';
+   const eligible=pool.filter(x=>accepts(x,rules));
+   if(mode==='official')return eligible.filter(x=>x.video&&!x.segment);
+   const key=x=>x.segment?.song||x.song?.Id;
+   // A regular video normally occupies its song's slot in the raw pool.
+   if(!rules.only&&!rules.live&&Number(rules.audio??1)>0){
+     const present=new Set(eligible.map(key));
+     for(const {song,video} of pool){
+       if(!video||!song||present.has(song.Id)||!accepts(song,rules))continue;
+       eligible.push({...song,song});present.add(song.Id);
+     }
+   }
+   if(mode==='mix')return eligible;
+   const liveFirst=mode==='preferLive',best=new Map();
+   const priority=x=>!x.video?0:!!x.segment===liveFirst?2:1;
+   for(const item of eligible){
+     const id=key(item);
+     if(id)best.set(id,Math.max(best.get(id)||0,priority(item)));
+   }
+   return eligible.filter(x=>!key(x)||priority(x)===best.get(key(x)));
+ }
  const length=x=>Math.max(1,x.segment?x.segment.end-x.segment.start:(x.RunTimeTicks||x.song?.RunTimeTicks||210e7)/1e7);
  const count=x=>x.UserData?.PlayCount||x.song?.UserData?.PlayCount||0;
  function day(station,stamp){
@@ -72,7 +95,7 @@ const Air=(()=>{
    return schedule;
  }
  function current(entries,seconds){return entries.findIndex(e=>e.start<=seconds&&seconds<e.end)}
- return {day,current,names,accepts,length};
+ return {day,current,names,accepts,select,length};
 })();
 async function sagaPhoto(file,size=900){
  if(!file?.type.startsWith('image/')||file.size>16000000)throw Error('Choose an image under 16 MB.');

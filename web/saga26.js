@@ -181,7 +181,15 @@ const Saga26=(()=>{
       used.add(match.Id);
       return {...match,Artists:match.Artists?.length?match.Artists:song.Artists,Genres:[...new Set([...song.Genres,...(match.Genres||[])])],ProductionYear:match.ProductionYear||song.ProductionYear,song};
     });
-    return pool.concat(items.filter(v=>!used.has(v.Id)),typeof SagaLive==='undefined'?[]:SagaLive.tv());
+    const tracks=new Map(pool.map(x=>[x.song.Id,x.song]));
+    const live=typeof SagaLive==='undefined'?[]:SagaLive.tv().map(take=>{
+      const song=tracks.get(take.segment.song);
+      if(!song)return take;
+      return {...take,Genres:[...new Set([...(song.Genres||[]),...(take.Genres||[])])],
+        Artists:[...new Set([...take.Artists,...(song.Artists||[])])],
+        ProductionYear:take.ProductionYear||song.ProductionYear};
+    });
+    return pool.concat(items.filter(v=>!used.has(v.Id)),live);
   }
   function videoCard(item,position=0){
     const {video,Id}=item;
@@ -199,8 +207,8 @@ const Saga26=(()=>{
     const items=videos(),lists=read('lists',[]),resume=read('resume',{}),main=$('#main');
     const artists=[...new Set(items.flatMap(v=>[...(v.Artists||[]),C.artist(v.song||v)]).filter(Boolean))].sort();
     const option=(id,name)=>`<option value="${esc(id)}" ${id===filter?'selected':''}>${esc(name)}</option>`;
-    const pool=channelPool(items),auto=C.stations(pool);
-    const custom=customChannels().map(r=>({name:r.name,rules:r,breakItem:pool.find(x=>x.Id===r.ident),items:pool.filter(item=>Air.accepts(item,r))}));
+    const pool=channelPool(items),auto=C.stations(Air.select(pool));
+    const custom=customChannels().map(r=>({name:r.name,rules:r,breakItem:pool.find(x=>x.Id===r.ident),items:Air.select(pool,r)}));
     const lineup=auto.concat(custom);
     main.innerHTML=pageHero({title:'Music Videos',lead:'Watch your library or tune in to Saga TV.',
       meta:[items.length+' videos',artists.length+' artists',(auto.length+custom.length)+' channels']})+
@@ -283,6 +291,11 @@ const Saga26=(()=>{
       <label>Artists · separate with ;<input name="artist" value="${esc(r.artist)}" placeholder="Any artist"></label>
       <div class="studio-pair"><label>From year<input name="from" type="number" min="1" max="9999" value="${esc(r.from)}"></label>
       <label>Until year<input name="to" type="number" min="1" max="9999" value="${esc(r.to)}"></label></div>
+      <label>Video source preference<select name="source">
+        ${[['preferOfficial','Prefer official, fallback to live'],['official','Official videos only'],['preferLive','Prefer live performances'],['mix','Mix all versions']]
+          .map(([id,label])=>`<option value="${id}" ${r.source===id?'selected':''}>${label}</option>`).join('')}
+      </select></label>
+      <p>Official means a regular music video. Link concert parts in Song Relationships to use them as alternatives.</p>
       <label class="shelf-check"><input name="only" type="checkbox" ${r.only?'checked':''}> Videos only</label>
       <label class="shelf-check"><input name="live" type="checkbox" ${r.live?'checked':''}> Live performances only</label>
       <h3>Programming</h3>
@@ -312,7 +325,7 @@ const Saga26=(()=>{
     }
     form.oninput=()=>{
       const rules=values();
-      status.textContent=pool.filter(item=>Air.accepts(item,rules)).length+' matching tracks';
+      status.textContent=Air.select(pool,rules).length+' matching tracks';
     };
     form.oninput();
     form.onsubmit=async e=>{
@@ -324,7 +337,7 @@ const Saga26=(()=>{
       delete rules.plan;
       if(rules.blocks.some(b=>!Number.isInteger(b.hour)||b.hour<0||b.hour>23||!Air.names.includes(b.program))||new Set(rules.blocks.map(b=>b.hour)).size!==rules.blocks.length)
         return status.textContent='Use a unique hour (0–23) and an exact show name on each line.';
-      if(!pool.some(x=>Air.accepts(x,rules)))return status.textContent='No matches. Check filters and weights.';
+      if(!Air.select(pool,rules).length)return status.textContent='No matches. Check filters and weights.';
       const file=$('#airLogo').files[0];
       try{rules.logo=file?await sagaPhoto(file,220):$('#airClear').checked?'':r.logo}
       catch(err){status.textContent=err.message;return}
@@ -383,7 +396,7 @@ const Saga26=(()=>{
     videos();const state=collection;
     if(state.loading){toast('Loading channel…');await state.task}
     if(collection!==state||auth!==state.session||view!=='genres'||genre!==name||live)return;
-    tune({name,items:channelPool(videos()).filter(item=>item.Genres?.some(g=>C.norm(g)===C.norm(name)))});
+    tune({name,items:Air.select(channelPool(videos()).filter(item=>item.Genres?.some(g=>C.norm(g)===C.norm(name))))});
   }
   let live=null;
   function broadcast(list,station,channel,air=null){

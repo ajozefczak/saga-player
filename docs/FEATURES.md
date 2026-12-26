@@ -167,6 +167,8 @@ Open Music Videos → TV Guide. Channel numbers follow the current lineup. Use U
 
 The guide and player use the same local-day schedule, even when Saga is closed. No background playback is needed. Broadcast history reconstructs the previous 24 hours from today's library and rules; changes can alter it. The day resets at local midnight. Missing durations use 3:30. Failed media can fall back to audio or advance into replay.
 
+**Video source preference** in Channel Studio applies after filters and source weights. Automatic channels and channels without a saved preference use **Prefer official, fallback to live**: regular music video, then a linked concert part, then Canvas/audio. **Prefer live performances** swaps the first two. **Official videos only** excludes audio and concert parts. “Official” means a regular video, not verified publisher status. **Mix all versions** keeps the original rotation of regular videos, concert parts and audio-only tracks. Standalone concert parts remain eligible unless concerts are excluded. A live fallback uses the actual concert soundtrack and segment duration. Your player’s ★ does not change this channel setting.
+
 In Channel Studio separate artists with semicolons. Select a default programme, then optionally enter daily changes, one per line:
 
     0 Rotation

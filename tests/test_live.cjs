@@ -168,3 +168,28 @@ test('Saga TV separates concert defaults from videos and retains alternate takes
  const slots=air.day({name:'Concert',items:onlyLive.filter(x=>x.Id==='gig:100')},Date.now());
  assert.equal(slots[0].end-slots[0].start,90);
 });
+
+test('TV source modes select eligible performances before scheduling and preserve song fallback',()=>{
+ const air=vm.runInNewContext(src('catalog')+src('air')+';Air');
+ const song={Id:'studio',Name:'Title',RunTimeTicks:240e7};
+ const clip={Id:'video',Name:'Title',song,video:{id:'video'},RunTimeTicks:200e7};
+ const live={Id:'show:900',Name:'Title',Album:'Show · Live',video:{id:'show'},segment:{song:song.Id,start:900,end:1020}};
+ const audio={...song,song},other={Id:'other',Name:'Other',song:{Id:'other'}};
+ const ids=(items,r)=>Array.from(air.select(items,r),x=>x.Id);
+ const pool=[other,live,clip];
+ assert.deepEqual(ids(pool),['other','video']);
+ assert.deepEqual(ids(pool,{source:'official'}),['video']);
+ assert.deepEqual(ids(pool,{source:'preferLive'}),['other','show:900']);
+ assert.deepEqual(ids(pool,{source:'mix'}),['other','show:900','video']);
+ assert.deepEqual(ids(pool,{source:'preferLive',concerts:0}),['other','video']);
+ assert.deepEqual(ids(pool,{clips:0,only:'on'}),['show:900']);
+ assert.deepEqual(ids(pool,{clips:0,concerts:0}),['other','studio']);
+ assert.deepEqual(ids(pool,{clips:0,concerts:0,only:'on'}),[]);
+ assert.deepEqual(ids(pool,{clips:0,concerts:0,audio:0}),[]);
+ assert.deepEqual(ids([audio,live],{concerts:0}),['studio']);
+ assert.deepEqual(ids([audio,live],{source:'official'}),[]);
+ assert.deepEqual(ids([audio,live],{source:'mix'}),['studio','show:900']);
+ const slots=air.day({name:'Fallback',items:air.select([audio,live])},Date.now());
+ assert.equal(slots[0].item.Id,'show:900');
+ assert.equal(slots[0].end-slots[0].start,120);
+});
