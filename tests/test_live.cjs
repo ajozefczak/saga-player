@@ -27,3 +27,17 @@ test('only saved musical clips enter TV and linked recordings stay with their ac
  assert.equal(live.linked({Id:'a'}).length,1);
  ctx.auth={...session,user:'two'};await live.load();assert.equal(live.tv().length,0);assert.equal(live.linked({Id:'a'}).length,0);
 });
+
+test('music-only filters mixed sets, seeks past speech and steps back over crowd breaks',()=>{
+ const rows=['Intro','Song','Speech','Audience','Instrumental','Encore','Outro'].map((type,start)=>({type,start}));
+ assert.equal(M.canFilter(rows),true);
+ assert.equal(M.canFilter([]),false);
+ assert.equal(M.canFilter(rows.filter(M.musical)),false);
+ assert.equal(M.canFilter([{type:'Speech'}]),false);
+ assert.equal(M.musicIndex(rows,0),1);
+ assert.equal(M.musicIndex(rows,M.at(rows,2.4)+1),4);
+ assert.equal(M.musicIndex(rows,3,-1),1);
+ assert.equal(M.musicIndex(rows,0,-1),-1);
+ assert.equal(M.musicIndex(rows,5),5);
+ assert.equal(M.musicIndex(rows,6),-1);
+});

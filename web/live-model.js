@@ -39,5 +39,10 @@ const LiveModel=(()=>{
   }
   const at=(rows,t)=>rows.findLastIndex(r=>r.start<=t);
   const musical=r=>['Song','Encore','Instrumental'].includes(r.type);
-  return {types,duration,clock,parseTime,checked,parse,chapters,clips,at,musical};
+  const canFilter=rows=>rows.some(musical)&&rows.some(r=>!musical(r));
+  function musicIndex(rows,index,direction=1){
+    for(let i=index;i>=0&&i<rows.length;i+=direction)if(musical(rows[i]))return i;
+    return -1;
+  }
+  return {canFilter,musicIndex,types,duration,clock,parseTime,checked,parse,chapters,clips,at,musical};
 })();

@@ -174,7 +174,7 @@ const SagaLive=(()=>{
   }
   function memoryCard(x){
     const m=meta(x),p=m.images||[],marks=context().data.marks[x.Id]||[];
-    return `<div class="chips"><button class="chip" data-memory>Concert memories</button><button class="chip" data-compare-gigs>Compare setlists</button><button class="chip" data-concert-play="audience">Audience mode</button></div>
+    return `<div class="chips"><button class="chip" data-memory>Concert memories</button><button class="chip" data-compare-gigs>Compare setlists</button></div>
       <p>${esc(venue(x))} ${m.attended?' · I was there':''} ${'★'.repeat(+m.rating||0)}</p><p style="white-space:pre-wrap">${esc(m.story)}</p>
       ${p.length?'<div class="gig-photos">'+p.map(a=>picture(a.id,a.type)).join('')+'</div>':''}
       ${marks.length?'<h3>Bookmarks</h3>'+marks.map((m,i)=>`<div class="version-row"><button data-seek-mark="${i}">${M.clock(m.t)} · ${esc(m.label)}</button><button data-drop-mark="${i}">Remove</button></div>`).join(''):''}`;
@@ -299,7 +299,7 @@ const SagaLive=(()=>{
         <button class="primary" data-concert-play="watch">▶ ${sec(item)?'Resume '+M.clock(sec(item)):'Watch concert'}</button>
         ${sec(item)?'<button class="chip" data-concert-play="restart">From start</button>':''}
         <button class="chip" data-concert-play="audio">♫ Audio only</button>
-        <button class="chip" data-concert-play="show">Concert experience</button>
+        <button class="chip" data-concert-play="show">Concert Experience</button>
         <button class="chip" data-pin-gig>${pinned?'Unpin':'Pin to shelf'}</button>
         <button class="chip" data-live-studio>Setlist Studio</button></div>${memoryCard(item)}
         <div class="sectionhead"><h2>Setlist · ${rows.length}</h2><button data-queue-set>＋ Queue songs</button></div>
@@ -420,14 +420,17 @@ const SagaLive=(()=>{
     screen.className='gig-screen';
     screen.innerHTML=`<div class="gig-player"><div class="gig-stage"></div>
       <div class="gig-bar"><button data-prev title="Previous">⏮</button><button data-next title="Next">⏭</button>
-      <button data-audio>Audio only</button><button data-skip>Skip speech: off</button><button data-lyrics>Lyrics</button>
+      <button data-audio>Audio only</button><select data-mix aria-label="Concert playback">
+        <option value="full">Full concert</option><option value="music">Music only</option>
+      </select><button data-lyrics>Lyrics</button>
       <button data-mark>＋ Bookmark</button><select aria-label="Audio track" id="gigAudio" hidden></select><button data-set>Setlist</button><button data-full>Full screen</button><button data-close aria-label="Close">×</button></div>
       <div class="gig-drawer"></div></div>`;
     document.body.append(screen);
     const get=s=>screen.querySelector(s),stage=get('.gig-stage'),drawer=get('.gig-drawer'),frame=get('.gig-player');
-    let active=0,idx=-1,release=()=>{},volume=audio.volume,only=mode==='audio',skip=false,lyrics=false,go,media;
-    const queueMode=playlist.length>0;
-    drawer.hidden=(mode==='show'||mode==='audience')||extra;
+    let active=0,idx=-1,release=()=>{},volume=audio.volume,only=mode==='audio',musicOnly=false,lyrics=false,go,media;
+    const queueMode=playlist.length>0,mix=get('[data-mix]');
+    mix.hidden=queueMode||extra||!M.canFilter(rowsFor(first));
+    drawer.hidden=mode==='show'||extra;
     function openAt(n,start){
       release();
       if(st!==context()||queueMode&&!playlist[n]){screen.close();return}
@@ -485,9 +488,10 @@ const SagaLive=(()=>{
         const delta=t-previousTime;previousTime=t;
         if(delta>0&&delta<2&&!v.seeking)played+=delta;
         const i=M.at(rows,t),row=rows[i];
-        if(!queueMode&&skip&&row&&!M.musical(row)){
-          const next=rows.slice(i+1).find(M.musical);
-          if(next)v.currentTime=next.start;else finish();return;
+        if(musicOnly&&(!row||!M.musical(row))){
+          const next=M.musicIndex(rows,i+1);
+          if(next<0){finish();return}
+          v.currentTime=rows[next].start;return;
         }
         if(transition==='Fade'&&segment){
           const gain=Math.max(0,Math.min(1,(t-initial)/1.2,segment.end?(segment.end-t)/1.2:1));
@@ -504,8 +508,14 @@ const SagaLive=(()=>{
         if(lyrics&&row)line.textContent=lyricLines[lyricIndexAt(lyricLines,t-row.start+(row.offset||0))]?.text||'';
         if(Date.now()-last>10000){last=Date.now();remember()}
       }
-      drawer.innerHTML='<h3>'+esc(queueMode?'Concert queue':item.Name)+'</h3>'+list.map((r,j)=>`<button data-gig-step="${j}"><small>${M.clock(r.start)}</small> ${esc(r.name)}</button>`).join('');
-      go=j=>{
+      drawer.innerHTML='<h3>'+esc(queueMode?'Concert queue':item.Name)+'</h3>'+list.map((r,j)=>`<button data-gig-step="${j}" class="${M.musical(r)?'':'gig-spoken'}"><small>${M.clock(r.start)}</small> ${esc(r.name)}</button>`).join('');
+      mix.onchange=()=>{
+        musicOnly=mix.value==='music';
+        frame.classList.toggle('gig-music-only',musicOnly);
+        wake();tick();
+      };
+      go=(j,direction=1)=>{
+        if(musicOnly)j=M.musicIndex(rows,j,direction);
         if(!list[j])return;
         if(queueMode)openAt(j);else{v.currentTime=list[j].start;v.play().catch(()=>{})}
       };
@@ -539,8 +549,8 @@ const SagaLive=(()=>{
         if(alternate&&restart>0&&!v.seekable.length){fallback();return}
         if(restart>=v.duration&&segment){error.textContent='This segment is outside the recording.';return}
         v.currentTime=restart<v.duration?restart:0;
-        if(!queueMode&&Number.isFinite(v.duration))ticks.innerHTML=rows.map((r,j)=>`<button data-gig-step="${j}" title="${esc(r.name)}" style="left:${r.start/v.duration*100}%"></button>`).join('');
-        started=true;show(M.at(rows,v.currentTime));v.play().catch(()=>{});
+        if(!queueMode&&Number.isFinite(v.duration))ticks.innerHTML=rows.map((r,j)=>`<button data-gig-step="${j}" class="${M.musical(r)?'':'gig-spoken'}" title="${esc(r.name)}" style="left:${r.start/v.duration*100}%"></button>`).join('');
+        started=true;show(M.at(rows,v.currentTime));if(musicOnly)tick();if(!ended)v.play().catch(()=>{});
       };
       v.ontimeupdate=tick;v.onseeked=tick;v.onended=finish;
       let audioStream=only;
@@ -561,12 +571,14 @@ const SagaLive=(()=>{
     let idle;
     function wake(){
       frame.classList.remove('gig-idle');clearTimeout(idle);
-      if((mode==='show'||mode==='audience'))idle=setTimeout(()=>{if(!media.paused)frame.classList.add('gig-idle')},3200);
+      if(mode==='show')idle=setTimeout(()=>{if(media&&!media.paused)frame.classList.add('gig-idle')},3200);
     }
-    screen.onpointermove=wake;screen.onfocusin=wake;wake();
+    screen.onpointermove=wake;screen.onpointerdown=wake;screen.onfocusin=wake;
+    screen.addEventListener('playing',wake,true);
+    screen.addEventListener('pause',wake,true);
     function appearance(){
       stage.classList.toggle('gig-audio',only);get('[data-audio]').textContent=only?'Show video':'Audio only';
-      get('[data-mark]').hidden=extra;get('[data-skip]').hidden=queueMode||extra||mode==='audience';get('[data-lyrics]').hidden=extra;
+      get('[data-mark]').hidden=extra;get('[data-lyrics]').hidden=extra;
     }
     screen.onclick=e=>{
       e.stopPropagation();const d=e.target.closest('button')?.dataset;if(!d)return;
@@ -578,14 +590,13 @@ const SagaLive=(()=>{
         if(save({marks:{...marks,[x.Id]:[...(marks[x.Id]||[]),{t,label}]}}))get('[data-mark]').textContent='Saved · '+M.clock(t);
       }
       if('set' in d)drawer.hidden=!drawer.hidden;
-      if('skip' in d){skip=!skip;get('[data-skip]').textContent='Skip speech: '+(skip?'on':'off')}
       if('lyrics' in d){lyrics=!lyrics;get('[data-lyrics]').textContent=lyrics?'Lyrics: on':'Lyrics';idx=-2}
       if('full' in d)(document.fullscreenElement?document.exitFullscreen():frame.requestFullscreen()).catch(()=>{});
       if('next' in d)go((queueMode?active:idx)+1);
-      if('prev' in d)go(Math.max(0,(queueMode?active:idx)-1));
+      if('prev' in d)go(Math.max(0,(queueMode?active:idx)-1),-1);
       if('gigStep' in d)go(+d.gigStep);
     };
-    screen.onkeydown=e=>e.stopPropagation();
+    screen.onkeydown=e=>{wake();e.stopPropagation()};
     const other=e=>{if(e.target===audio||e.target===musicVideo)screen.close()};
     document.addEventListener('playing',other,true);
     screen.onclose=()=>{
