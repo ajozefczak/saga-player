@@ -41,3 +41,23 @@ test('music-only filters mixed sets, seeks past speech and steps back over crowd
  assert.equal(M.musicIndex(rows,5),5);
  assert.equal(M.musicIndex(rows,6),-1);
 });
+
+test('offline pins prefer explicit markers over the viewport and preserve zero',()=>{
+ const find=q=>M.locations(q,[])[0];
+ const marker=find('https://maps.google.com/maps/place/X/@51.4,1.3,15z/data=!3d52.2!4d-0.8');
+ assert.equal(marker.lat,52.2);assert.equal(marker.lon,-0.8);
+ assert.equal(find('https://www.openstreetmap.org/#map=14/51.5/-0.1').viewport,true);
+ assert.equal(find('https://maps.google.com/?q=0%2C-1').lat,0);
+ assert.equal(find('https://maps.app.goo.gl/example'),undefined);
+ assert.equal(find('91, 1'),undefined);
+ assert.equal(M.point('',0),null);
+});
+test('offline locations match Polish spelling, reuse pins and exclude private notes',()=>{
+ const saved={place:'Łąka',address:'Długa 12',city:'Łódź',lat:'51.8',lon:'19.4',story:'private'};
+ const matches=M.locations('dluga 12',[saved,saved]);
+ assert.equal(matches.length,1);assert.equal(matches[0].place,'Łąka');
+ assert.equal(matches[0].story,undefined);
+ assert.equal(M.locations('Laka',[{...saved,pinSource:'city'}])[0].center,true);
+ assert.equal(M.locations('Lodz',[])[0].center,true);
+ assert.equal(M.locations('dluga 12',[]).length,0);
+});

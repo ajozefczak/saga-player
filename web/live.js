@@ -126,7 +126,7 @@ const SagaLive=(()=>{
   }
   const meta=x=>context().data.notes[x.Id]||{};
   const dateOf=x=>meta(x).date||x.PremiereDate?.slice(0,10)||String(x.ProductionYear||'');
-  const venue=x=>[dateOf(x),meta(x).tour,meta(x).place,meta(x).city,meta(x).capacity&&Number(meta(x).capacity).toLocaleString()+' attended',meta(x).singer].filter(Boolean).join(' · ');
+  const venue=x=>[dateOf(x),meta(x).tour,meta(x).place,meta(x).address,meta(x).city,meta(x).capacity&&Number(meta(x).capacity).toLocaleString()+' attended',meta(x).singer].filter(Boolean).join(' · ');
   function photoStore(key,data){
     return new Promise((ok,fail)=>{
       const req=indexedDB.open('saga-live-art',1);
@@ -149,12 +149,65 @@ const SagaLive=(()=>{
     });
   }
   const picture=(key,title)=>`<img loading="lazy" alt="${esc(title)}" data-gig-photo="${esc(key)}">`;
-  const fields={tour:'Tour / season',date:'Concert date',place:'Venue / festival',city:'City, country',capacity:'Attendance',singer:'Lead vocals',lat:'Latitude',lon:'Longitude',rating:'Rating (1–5)'};
+  const fields={tour:'Tour / season',date:'Concert date',place:'Venue / festival',city:'City, country',capacity:'Attendance',singer:'Lead vocals',rating:'Rating (1–5)'};
+  function locationPicker(form,notes,source){
+    const {lat,lon,place,city,address}=form.elements;
+    const search=form.querySelector('#gigFind'),results=form.querySelector('#gigMatches');
+    const status=form.querySelector('#gigPin'),manual=form.querySelector('details');
+    function showPin(){
+      form.dataset.pinSource=source||'';
+      const pin=M.point(lat.value,lon.value);
+      status.textContent=pin?(source==='city'?'City center: ':source==='view'?'Map view center: ':'Map pin: ')+pin.lat+', '+pin.lon:'No map pin';
+    }
+    function suggest(input){
+      results.replaceChildren();
+      const query=input.value.trim();
+      if(query.length<2)return;
+      const matches=M.locations(query,notes);
+      if(!matches.length&&input===search)results.textContent='No offline match. Try a city, coordinates or a full map link with coordinates.';
+      for(const match of matches){
+        const b=document.createElement('button');
+        b.type='button';
+        const label=[match.place,match.address,match.city].filter(Boolean).join(' · ');
+        const kind=match.center?'City center':match.viewport?'Map view center':label?'Saved location':'Coordinates';
+        b.textContent=kind+' · '+(label?label+' · ':'')+match.lat+', '+match.lon;
+        b.onclick=()=>{
+          source=match.center?'city':match.viewport?'view':'';
+          lat.value=match.lat;lon.value=match.lon;
+          if(match.city)city.value=match.city;
+          if(match.place)place.value=match.place;
+          if(match.address)address.value=match.address;
+          search.value='';results.replaceChildren();showPin();
+        };
+        results.append(b);
+      }
+    }
+    for(const input of [search,place,city,address])input.oninput=()=>suggest(input);
+    search.onkeydown=e=>{
+      if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.focus()}
+    };
+    lat.oninput=lon.oninput=()=>{source='';showPin()};
+    for(const input of [lat,lon])input.oninvalid=()=>manual.open=true;
+    form.querySelector('#gigClearPin').onclick=()=>{
+      source='';lat.value=lon.value=search.value='';results.replaceChildren();showPin();
+    };
+    showPin();
+  }
   function memories(x){
     const st=context(),m=meta(x);
     modal(`<h2>Concert memories</h2><p>${esc(x.Name)} · saved on this device</p>
       <form id="gigMemory"><div class="gig-fields">${Object.entries(fields).map(([k,label])=>
-        `<label>${label}<input name="${k}" value="${esc(m[k])}" ${k==='date'?'type="date"':k==='rating'?'type="number" min="1" max="5"':k==='capacity'?'type="number" min="0"':['lat','lon'].includes(k)?'type="number" step="any" min="-'+(k==='lat'?90:180)+'" max="'+(k==='lat'?90:180)+'"':''}></label>`).join('')}</div>
+        `<label>${label}<input name="${k}" value="${esc(m[k])}" ${k==='date'?'type="date"':k==='rating'?'type="number" min="1" max="5"':k==='capacity'?'type="number" min="0"':''}></label>`).join('')}</div>
+      <label>Street address (optional)<input name="address" value="${esc(m.address)}"></label>
+      <section class="gig-location">
+        <label>Find on map · offline<input type="search" id="gigFind" autocomplete="off" placeholder="Saved venue, city, coordinates or map link"></label>
+        <div id="gigMatches" aria-live="polite"></div>
+        <div><span id="gigPin" role="status"></span> <button type="button" id="gigClearPin">Clear pin</button></div>
+        <details><summary>Manual coordinates</summary><div class="gig-fields">
+          <label>Latitude<input name="lat" type="number" step="any" min="-90" max="90" value="${esc(m.lat)}"></label>
+          <label>Longitude<input name="lon" type="number" step="any" min="-180" max="180" value="${esc(m.lon)}"></label>
+        </div></details>
+      </section>
       <label><input style="display:inline;width:auto" type="checkbox" name="attended" ${m.attended?'checked':''}> I was there</label>
       <label>Memories<textarea name="story" rows="4">${esc(m.story)}</textarea></label>
       <h3>Posters, tickets & photos</h3>
@@ -162,11 +215,17 @@ const SagaLive=(()=>{
       ${['Poster','Ticket','Photo'].map(k=>`<label>${k}<input type="file" accept="image/*" multiple name="${k}"></label>`).join('')}
       <p role="status"></p><button class="primary">Save memories</button></form>`);
     const form=$('#gigMemory');photos(form);
+    locationPicker(form,Object.values(st.data.notes),m.pinSource);
     form.onsubmit=async e=>{
       e.preventDefault();const fd=new FormData(form),next={};
-      for(const k of [...Object.keys(fields),'story','attended'])next[k]=fd.get(k)||'';
+      for(const k of [...Object.keys(fields),'address','lat','lon','story','attended'])next[k]=fd.get(k)||'';
+      next.pinSource=form.dataset.pinSource;
+      if((next.lat||next.lon)&&!M.point(next.lat,next.lon)){
+        form.querySelector('details').open=true;
+        form.querySelector('p').textContent='Enter both coordinates or clear the pin.';return;
+      }
       next.images=(m.images||[]).filter((_,i)=>!fd.getAll('remove').includes(String(i)));
-      const btn=form.querySelector('button');btn.disabled=true;
+      const btn=form.querySelector('button.primary');btn.disabled=true;
       try{
         for(const type of ['Poster','Ticket','Photo'])for(const file of fd.getAll(type)){
           if(!file.size)continue;
@@ -211,11 +270,11 @@ const SagaLive=(()=>{
     function update(){
       const items=all.filter(x=>(!$('#gigBand').value||artistOf(x)===$('#gigBand').value)&&(!$('#gigTour').value||meta(x).tour===$('#gigTour').value)&&(scope!=='seen'||meta(x).attended));
       if(scope==='venue')items.sort((a,b)=>(meta(a).place||'').localeCompare(meta(b).place||''));
-      const pins=items.filter(x=>meta(x).lat&&meta(x).lon);
+      const pins=items.filter(x=>M.point(meta(x).lat,meta(x).lon));
       host.innerHTML=`<div class="gig-map"><svg viewBox="0 0 360 180" preserveAspectRatio="none" aria-hidden="true">
         <path d="M12 24L60 16 81 20 97 14 120 30 134 40 104 48 94 60 83 63 101 81 91 81 67 62 57 42 39 30 15 36Z M108 8L155 9 166 19 135 32Z M100 78L121 85 146 99 128 115 110 147 105 122 100 109 92 92Z M170 52L183 41 190 25 210 20 235 24 263 15 310 23 350 22 330 38 310 43 300 60 282 68 285 83 268 71 259 83 248 65 235 61 227 74 214 61 202 55 193 48 182 54Z M163 62L184 54 210 60 222 78 232 79 219 95 212 117 197 125 188 101 187 95 167 94 162 82Z M293 82L316 92 332 94 321 100 302 96Z M292 111L311 102 322 107 327 100 334 117 329 129 313 122 294 126Z M346 125L354 130 347 137Z"/></svg>
         ${pins.map(x=>`<button data-gig="${esc(x.Id)}" title="${esc(x.Name+' · '+venue(x))}" style="left:${(180+Number(meta(x).lon))/3.6}%;top:${(90-Number(meta(x).lat))/1.8}%"></button>`).join('')}</div>
-        <p>Concert map · ${pins.length} locations. Add coordinates in Concert memories.</p>
+        <p>Concert map · ${pins.length} locations. Choose a location in Concert memories.</p>
         ${items.map(x=>scope==='posters'?(meta(x).images||[]).filter(a=>a.type==='Poster').map(a=>`<button class="gig-print" data-gig="${esc(x.Id)}">${picture(a.id,x.Name)}${esc(x.Name)}</button>`).join(''):
         `<button class="gig-date" data-gig="${esc(x.Id)}"><b>${esc(x.Name)}</b><small>${esc(venue(x)||artistOf(x))}</small></button>`).join('')||'<p>No matching entries.</p>'}`;
       photos(host);
