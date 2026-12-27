@@ -1,4 +1,6 @@
-"""Short-lived, command-only remote. Never serves the local Saga app or Jellyfin URLs."""
+"""Short-lived remote for a paired phone. Never serves the local Saga app, Jellyfin URLs or the Jellyfin token.
+
+Commands are always available. Music sync (/sync/...) only answers when the user allowed it for this pairing."""
 import ipaddress
 import json
 import re
@@ -8,6 +10,8 @@ import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .phone_sync import ID, Library, SyncError
 
 PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Saga TV</title><style>body{background:#121617;color:#fff;text-align:center;font:18px system-ui}
@@ -28,7 +32,98 @@ class Remote(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(4)
 
+    def _paired(self):
+        s = self.server
+        key = self.headers.get('X-Pair', '')
+        if s.failures >= 10 or not key.isascii() or not secrets.compare_digest(key, s.code):
+            s.failures += 1
+            return False
+        return True
+
+    def _touch(self):
+        """Keep the listener open during a transfer, unless the user stopped it."""
+        s = self.server
+        if s.stopped:
+            raise ConnectionAbortedError
+        now = time.monotonic()
+        s.synced = now
+        s.deadline = max(s.deadline, now + 30)
+
+    def _reply(self, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _relay(self, source):
+        with source:
+            self.send_response(source.status)
+            self.send_header('Cache-Control', 'no-store')
+            for name in ('Content-Type', 'Content-Length', 'Content-Range'):
+                if source.headers.get(name):
+                    self.send_header(name, source.headers[name])
+            self.end_headers()
+            while chunk := source.read(1 << 16):
+                self._touch()
+                self.wfile.write(chunk)
+
+    def _sync(self):
+        s = self.server
+        if self.headers.get('Host') != s.address or not self._paired():
+            return self.send_error(403)
+        if not s.library:
+            return self.send_error(404)
+        self.connection.settimeout(60)
+        started = False
+        try:
+            self._touch()
+            kind, _, value = self.path[len('/sync/'):].partition('/')
+            if kind == 'tracks' and re.fullmatch(r'[0-9]{1,7}', value):
+                return self._reply(s.library.tracks(int(value)))
+            if kind == 'playlists' and not value:
+                return self._reply(s.library.playlists())
+            if not ID.fullmatch(value):
+                return self.send_error(404)
+            if kind in ('audio', 'convert'):
+                wanted = self.headers.get('Range', '')
+                source = s.library.audio(value, kind == 'convert', wanted if re.fullmatch(r'bytes=[0-9]{1,15}-', wanted) else '')
+            elif kind == 'image':
+                source = s.library.image(value)
+            else:
+                return self.send_error(404)
+            started = True
+            self._relay(source)
+        except SyncError as exc:
+            if not started:
+                self.send_error(exc.status)
+        except OSError:
+            # Phone went away, sync was stopped or Jellyfin broke off: closing early tells the phone.
+            self.close_connection = True
+
+    def _favorite(self):
+        s = self.server
+        if self.headers.get('Host') != s.address or self.headers.get('Origin') != 'http://' + s.address or not self._paired():
+            return self.send_error(403)
+        _, _, state, item = self.path.split('/', 3)
+        if not s.library or state not in ('favorite', 'unfavorite') or not ID.fullmatch(item):
+            return self.send_error(404)
+        try:
+            self._touch()
+            s.library.favorite(item, state == 'favorite')
+        except SyncError as exc:
+            return self.send_error(exc.status)
+        except OSError:
+            self.close_connection = True
+            return
+        self.send_response(204)
+        self.end_headers()
+
     def do_GET(self):
+        if self.path.startswith('/sync/'):
+            return self._sync()
         if self.path != '/' or self.headers.get('Host') != self.server.address:
             return self.send_error(404)
         self.send_response(200)
@@ -40,25 +135,18 @@ class Remote(BaseHTTPRequestHandler):
 
     def do_POST(self):
         s = self.server
+        if self.path.startswith('/sync/'):
+            return self._favorite()
         if self.path != '/' or self.headers.get('Host') != s.address or self.headers.get('Origin') != 'http://' + s.address:
             return self.send_error(403)
         if not re.fullmatch(r'[1-9]|1[0-2]', self.headers.get('Content-Length', '')):
             return self.send_error(400)
-        key = self.headers.get('X-Pair', '')
-        if s.failures >= 10 or not key.isascii() or not secrets.compare_digest(key, s.code):
-            s.failures += 1
+        if not self._paired():
             return self.send_error(403)
         cmd = self.rfile.read(int(self.headers['Content-Length'])).decode('ascii', 'ignore')
         music = getattr(s, 'music', False)
         if cmd == 'status':
-            body = json.dumps(dict(s.state, mode='music' if music else 'tv')).encode()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
+            return self._reply(dict(s.state, mode='music' if music else 'tv', sync=bool(getattr(s, 'library', None))))
         if music:
             if not re.fullmatch(r'next|prev|pause|shuffle|repeat|(?:seek|volume):(?:[0-9]{1,2}|100)', cmd):
                 return self.send_error(400)
@@ -77,7 +165,10 @@ def control(handler, data):
     global _active
     with _lock:
         if data.get('action') == 'start':
+            source = data.get('sync')
+            library = Library(*(str(source.get(k) or '') for k in ('server', 'user', 'token'))) if isinstance(source, dict) else None
             if _active:
+                _active.stopped = True
                 _active.deadline = 0
             ips = socket.gethostbyname_ex(socket.gethostname())[2]
             ip = next((i for i in ips if any(ipaddress.ip_address(i) in ipaddress.ip_network(net)
@@ -92,6 +183,9 @@ def control(handler, data):
             server.music = data.get('mode') == 'music'
             server.state = {}
             server.failures = 0
+            server.library = library if server.music else None
+            server.stopped = False
+            server.synced = 0
             server.timeout = .5
             server.deadline = time.monotonic() + 15
             def listen():
@@ -105,10 +199,12 @@ def control(handler, data):
         if not s or data.get('id') != s.id or time.monotonic() >= s.deadline:
             raise ValueError('Remote expired.')
         if data.get('action') == 'stop':
+            s.stopped = True
             s.deadline = 0
             return {}
         if s.music:
             state = data.get('state', {})
             s.state = {key: state.get(key) for key in ('title','artist','progress','volume','playing')}
-        s.deadline = time.monotonic() + 15
-        return dict(cmd=s.queue.popleft() if s.queue else None)
+        now = time.monotonic()
+        s.deadline = max(s.deadline, now + 15)
+        return dict(cmd=s.queue.popleft() if s.queue else None, syncing=bool(s.synced) and now - s.synced < 60)
