@@ -25,8 +25,12 @@ document.addEventListener('click',e=>{if(e.target.closest('#miniPlayerOpen'))win
 if(document.querySelector('meta[name="saga-desktop"]')?.content!=='1'){const b=document.getElementById('miniPlayerOpen');if(b)b.hidden=true}
 
 let mobilePair=null;
+function readPairSync(){try{return localStorage.getItem('saga-phone-sync')!=='off'}catch{return true}}
 function desktopPair(){
- modal('<h2>Mobile remote</h2><p>Use trusted Wi-Fi only. Playback controls, titles and the code use local HTTP. In SAGA Mobile tap Remote.</p><p id="pairAddress"></p><button id="pairStart" class="primary"></button>');
+ modal('<h2>Mobile remote</h2><p>Use trusted Wi-Fi only: everything sent to the phone, including the code, uses unencrypted local HTTP. In SAGA Mobile tap the computer icon.</p><label class="pair-sync"><input type="checkbox" id="pairSync"> <span>Let the paired phone download music and sync favorites</span></label><p id="pairAddress"></p><p id="pairSyncing" role="status"></p><button id="pairStart" class="primary"></button>');
+ const sync=$('#pairSync');
+ sync.checked=!!auth&&!auth.demo&&readPairSync();
+ sync.onchange=()=>{try{localStorage.setItem('saga-phone-sync',sync.checked?'on':'off')}catch{}};
  const button=$('#pairStart'),label=$('#pairAddress');
  const call=async body=>{
    const token=document.querySelector('meta[name="saga-token"]')?.content;
@@ -36,6 +40,7 @@ function desktopPair(){
  function paint(){
    label.textContent=mobilePair?mobilePair.url+' · '+mobilePair.code:'Remote off';
    button.textContent=mobilePair?'Stop remote':'Enable for 2 hours';
+   sync.disabled=!!mobilePair||!auth;
  }
  async function stop(){
    const old=mobilePair;mobilePair=null;paint();
@@ -47,8 +52,11 @@ function desktopPair(){
    try{
      const s=sagaRemoteState(),range=playbackRange(mediaForControls());
      const progress=Math.round(100*(s.position-range.start)/(range.end-range.start))||0;
-     const {cmd}=await call({action:'poll',id:pair.id,state:{title:String(s.title).slice(0,160),artist:String(s.artist).slice(0,160),volume:s.volume,playing:s.playing,progress}});
+     const {cmd,syncing}=await call({action:'poll',id:pair.id,state:{title:String(s.title).slice(0,160),artist:String(s.artist).slice(0,160),volume:s.volume,playing:s.playing,progress}});
      if(mobilePair!==pair)return;
+     // A long download may outlast the two hours; do not cut it off.
+     if(syncing)pair.end=Math.max(pair.end,Date.now()+600000);
+     const note=$('#pairSyncing');if(note)note.textContent=syncing?'Sending music to your phone…':'';
      if(cmd){
        const [key,v]=cmd.split(':');
        if(key==='seek')mediaForControls().currentTime=range.start+(range.end-range.start)*Number(v)/100;
@@ -61,7 +69,7 @@ function desktopPair(){
  button.onclick=async()=>{
    if(mobilePair)return stop();
    button.disabled=true;
-   try{mobilePair={...await call({action:'start',mode:'music'}),end:Date.now()+7200000};paint();poll(mobilePair)}
+   try{mobilePair={...await call({action:'start',mode:'music',...(sync.checked&&auth?{sync:{server:auth.server,user:auth.user,token:auth.token}}:{})}),end:Date.now()+7200000};paint();poll(mobilePair)}
    catch(e){label.textContent=e.message}
    finally{button.disabled=false}
  };
