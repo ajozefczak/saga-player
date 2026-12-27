@@ -68,5 +68,7 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" Saga-Windows.zip --clobber
           else
-            gh release create "$tag" Saga-Windows.zip --target "$GITHUB_SHA" --prerelease --title "Saga Windows · ${GITHUB_SHA:0:8}" --notes "Automated build from main."
+            gh release create "$tag" Saga-Windows.zip --target "$GITHUB_SHA" --latest --title "Saga for Windows · ${GITHUB_SHA:0:8}" --notes "Extract the whole **Saga-Windows.zip** and run \`Saga\\Saga.exe\`. Installed copies update from **Settings → Updates**.
+
+          [What changed](https://github.com/$GH_REPO/blob/$GITHUB_SHA/CHANGELOG.md) · [Commits](https://github.com/$GH_REPO/commits/$GITHUB_SHA)"
           fi

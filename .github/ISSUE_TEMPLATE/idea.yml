@@ -1,0 +1,11 @@
+name: Idea
+description: Suggest an improvement for Saga
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: Describe the situation and what would make it better.
+    validations:
+      required: true

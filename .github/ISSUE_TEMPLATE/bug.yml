@@ -1,0 +1,28 @@
+name: Bug report
+description: Something in Saga does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the steps, what you expected and what you saw. Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in Settings → Updates.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows and Jellyfin version
+      placeholder: Windows 11 24H2, Jellyfin 10.10
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: For crashes, add startup.log and saga.log from %APPDATA%\Saga. Remove anything private first.
