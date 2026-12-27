@@ -1,5 +1,7 @@
 """Short-lived, command-only remote. Never serves the local Saga app or Jellyfin URLs."""
 import ipaddress
+import json
+import re
 import secrets
 import socket
 import threading
@@ -40,14 +42,27 @@ class Remote(BaseHTTPRequestHandler):
         s = self.server
         if self.path != '/' or self.headers.get('Host') != s.address or self.headers.get('Origin') != 'http://' + s.address:
             return self.send_error(403)
-        if self.headers.get('Content-Length') not in ('4','5'):
+        if not re.fullmatch(r'[1-9]|1[0-2]', self.headers.get('Content-Length', '')):
             return self.send_error(400)
         key = self.headers.get('X-Pair', '')
         if s.failures >= 10 or not key.isascii() or not secrets.compare_digest(key, s.code):
             s.failures += 1
             return self.send_error(403)
         cmd = self.rfile.read(int(self.headers['Content-Length'])).decode('ascii', 'ignore')
-        if cmd not in ('next','prev','pause','start','live','retro'):
+        music = getattr(s, 'music', False)
+        if cmd == 'status':
+            body = json.dumps(dict(s.state, mode='music' if music else 'tv')).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if music:
+            if not re.fullmatch(r'next|prev|pause|shuffle|repeat|(?:seek|volume):(?:[0-9]{1,2}|100)', cmd):
+                return self.send_error(400)
+        elif cmd not in ('next','prev','pause','start','live','retro'):
             return self.send_error(400)
         s.queue.append(cmd)
         self.send_response(204)
@@ -74,6 +89,8 @@ def control(handler, data):
             server.code = '%08d' % secrets.randbelow(100000000)
             server.queue = deque(maxlen=8)
             server.id = secrets.token_hex(16)
+            server.music = data.get('mode') == 'music'
+            server.state = {}
             server.failures = 0
             server.timeout = .5
             server.deadline = time.monotonic() + 15
@@ -90,5 +107,8 @@ def control(handler, data):
         if data.get('action') == 'stop':
             s.deadline = 0
             return {}
+        if s.music:
+            state = data.get('state', {})
+            s.state = {key: state.get(key) for key in ('title','artist','progress','volume','playing')}
         s.deadline = time.monotonic() + 15
         return dict(cmd=s.queue.popleft() if s.queue else None)

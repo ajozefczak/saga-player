@@ -15,6 +15,8 @@ class Pairing(unittest.TestCase):
         handler.headers = {"Host": self.server.address, "X-Pair": code, "Content-Length": str(len(cmd)), "Origin": origin}
         handler.path = "/"
         handler.server = self.server
+        handler.wfile = self.output = BytesIO()
+        handler.send_header = Mock()
         handler.rfile = BytesIO(cmd.encode())
         handler.send_error = handler.send_response = Mock()
         handler.end_headers = Mock()
@@ -33,3 +35,16 @@ class Pairing(unittest.TestCase):
         for _ in range(10):
             self.send("bad", "prev")
         self.assertEqual(self.send(self.server.code, "prev"), 403)
+
+    def test_mobile_commands_are_scoped_and_bounded(self):
+        pin = self.server.code
+        self.assertEqual(self.send(pin, 'volume:10'), 400)
+        self.server.music = True
+        self.server.state = {'title':'Song'}
+        self.assertEqual(self.send(pin, 'volume:100'), 204)
+        self.assertEqual(self.send(pin, 'seek:101'), 400)
+        self.assertEqual(self.send(pin, 'retro'), 400)
+        self.assertEqual(self.send('00000000', 'status'), 403)
+        self.assertEqual(self.send(pin, 'status'), 200)
+        self.assertIn(b'Song', self.output.getvalue())
+        self.assertEqual(list(self.server.queue), ['volume:100'])

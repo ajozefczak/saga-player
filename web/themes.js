@@ -138,8 +138,10 @@ function openSettings(section='appearance'){
         ${link('Concert library',auth?'Choose the video library used by Saga Live.':'Connect to Jellyfin to select a library.','data-live-config')}
         ${link('Refresh concerts','Reload recordings from the selected concert library.','data-refresh="concerts"')}
         ${link('Refresh music videos','Reload music videos and update Saga TV channels.','data-refresh="videos"')}
+        ${link('Mobile remote','Pair SAGA Mobile on trusted Wi-Fi.','id="mobilePair"')}
         <p id="refreshStatus" role="status"></p>`;
       $('#themeConnection').onclick=connectDialog;
+      $('#mobilePair').onclick=desktopPair;
       const buttons=panel.querySelectorAll('[data-refresh]'),status=$('#refreshStatus');
       for(const button of buttons)button.onclick=async()=>{
         if(needConnection())return;
