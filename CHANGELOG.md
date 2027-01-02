@@ -2,6 +2,10 @@
 
 Every push to `main` publishes a tested build on the [releases page](https://github.com/ajozefczak/saga-player/releases). This file lists what changed between versions.
 
+## Unreleased
+
+- **Search by lyrics.** Type a line you remember in the search box and Saga finds the song. Works with the lyrics stored in Jellyfin and never contacts another service.
+
 ## 2.7
 
 - **Pair SAGA Mobile.** Control playback from the [Android app](https://github.com/ajozefczak/SAGA-Mobile) over local Wi-Fi, let it copy music from Jellyfin and keep favorites in sync.

@@ -257,3 +257,6 @@ main.album-tinted>.release-hero{
   background:linear-gradient(110deg,rgba(var(--album-rgb),.16),transparent 60%),linear-gradient(90deg,transparent,#0003);
 }
 .pair-sync{display:flex;align-items:center;gap:10px;margin:18px 0;line-height:1.5;cursor:pointer}.pair-sync input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--green)}
+
+/* The matching line under a song found by its lyrics. */
+.release-track-title .lyric-hit{display:block;max-width:100%;margin-top:3px;padding:0;text-align:left;font-size:12px;font-style:italic;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
