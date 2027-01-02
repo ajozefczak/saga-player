@@ -35,6 +35,7 @@ Listening update:
 
 Discovery update:
 - Advanced search groups artists, albums, songs and playlists, with accent-insensitive word matching, genre/year filters and sort options. Song metadata can inherit album genre/year. Artist filters match their releases. Results expand in batches of 20.
+- Lyrics search: type a line you remember and matching songs appear under Lyrics with the line that matched. Exact phrases come first, then songs with all the words in one or two neighbouring lines. Saga reads the lyrics from your Jellyfin server in the background after the library loads and keeps a copy in this browser, per server and account. Songs without lyrics in Jellyfin cannot be found this way; the search page shows how many are covered. Lyrics edited outside Saga are read again after 30 days.
 - Your Sagas: On Repeat (known play counts), Forgotten Favorites (unplayed or 30+ days since last known play), Unheard Chapters (no recorded play). Each mix has up to 50 tracks. Play, queue, or save a snapshot as a private Jellyfin playlist.
 - Listening journal: recent Jellyfin/local plays, recently played albums, browser-recorded sessions, monthly top songs and continue-album shortcuts.
 - Detailed journal entries are stored only in this browser, scoped to Jellyfin server and user, capped at 1,000 sessions. Clearing browser data removes them. Different localhost ports and the hosted app have separate browser storage. No token or password is stored in the journal.
